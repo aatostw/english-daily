@@ -32,7 +32,24 @@ const ACT = {
     if (S.view === "city"){ S.chatDay = chatDayFor(w); S.cityChat = true; S.talk.scrollDown = true; closeSheet && S.sheet && closeSheet(); City3D.focusLisa(true); render(); return; }
     S.talkFrom = S.view === "city" ? "city" : "home"; S.chatDay = chatDayFor(w); S.talk.scrollDown = true; go("talk"); },
   "pref-open": el => { S.prefPage = el.dataset.p; go("prefs"); $("#main").scrollTop = 0; },
-  "pref-back": () => { S.prefPage = null; render(); $("#main").scrollTop = 0; },
+  "pref-back": async () => {
+    if (S.prefPage === "about" && aboutDirty() && !(await confirmBox("還沒儲存", "關於我改過的內容還沒儲存，要直接離開嗎？", "不儲存，離開", true))) return;
+    if (S.prefPage === "about") S.aboutDraft = null;
+    S.prefPage = null; render(); $("#main").scrollTop = 0;
+  },
+  "ab-age": el => { const d = aboutDraft(), n = ageNum(d) || AGE_DEFAULT - Number(el.dataset.d); d.age = Math.min(AGE_MAX, Math.max(AGE_MIN, n + Number(el.dataset.d))); const i = $("#ab-age"); if (i) i.value = d.age; aboutSync(); },
+  "ab-gender": el => { const d = aboutDraft(); d.gender = d.gender === el.dataset.v ? "" : el.dataset.v; document.querySelectorAll('[data-act="ab-gender"]').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === d.gender))); aboutSync(); },
+  "ab-int": el => { const d = aboutDraft(), s = new Set(d.interests || []), k = el.dataset.v; s.has(k) ? s.delete(k) : s.add(k); d.interests = INTERESTS.map(x => x[0]).filter(x => s.has(x)); el.setAttribute("aria-pressed", String(s.has(k))); const c = el.closest(".pref-group").querySelector(".pref-h .muted"); if (c) c.textContent = s.size + " 個"; aboutSync(); },
+  "ab-save": () => {
+    const d = aboutDraft(), a = {};
+    if (ageNum(d)) a.age = ageNum(d);
+    if (d.gender) a.gender = d.gender;
+    if ((d.interests || []).length) a.interests = d.interests.slice();
+    if ((d.work || "").trim()) a.work = d.work.trim();
+    if ((d.note || "").trim()) a.note = d.note.trim();
+    S.profile.about = a; S.profile.aboutAsked = true; saveProfile();
+    S.aboutDraft = clone(a); aboutSync(); toast("已儲存");
+  },
   "onb-next": () => { S.onb.step = Math.min(ONB_LAST, S.onb.step + 1); S.err.week = ""; render(); $("#main").scrollTop = 0; },
   "onb-back": () => { S.onb.step = Math.max(0, S.onb.step - 1); render(); $("#main").scrollTop = 0; },
   "pick-tier": el => { const i = Number(el.dataset.i); S.onb.tier = i; S.onb.tierOpen = i; render(); },

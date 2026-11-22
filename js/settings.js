@@ -198,7 +198,7 @@ function admLoginBox(){
 }
 function renderPrefs(){
   const items = [
-    ["about", "關於我", hasAbout() ? aboutSummary() : "年齡、性別、興趣（選填）"],
+    ["about", "關於我", hasAbout() ? aboutSummary() : "年齡、性別、工作、興趣（選填）"],
     ["account", "帳號", Cloud.on() ? (Cloud.cfg.name || Cloud.cfg.email) + "・" + (Cloud.err ? "同步失敗" : cloudAgo(Cloud.cfg.lastSync)) : "登入後可以在其他裝置接著學"],
     ["ai", "AI 模型", PROVIDERS[aiState().provider].name + " · " + (aiState().model || "未選模型")],
     ["voice", "朗讀", set().voiceSource === "system" ? "系統聲音" : set().voiceSource === "pc" && Cloud.voiceOk() ? "GPT-SoVITS" : "Pocket TTS" + ((set().pocketVoice || {}).wavName ? "・你上傳的聲音" : "")],
@@ -206,7 +206,7 @@ function renderPrefs(){
     ["data", "資料", "學習統計和金幣紀錄"]
   ];
   if (!S.prefPage) return '<section class="card"><h2 style="font-size:20px">設定</h2><div class="stack">' +
-    '<button class="menu-row" data-act="app-switch"><span><b>切換 App</b><span class="small muted">學習筆記</span></span><span class="chev" aria-hidden="true">›</span></button>' + items.map(([k, t, sub]) =>
+    items.map(([k, t, sub]) =>
     '<button class="menu-row" data-act="pref-open" data-p="' + k + '"><span><b>' + t + '</b><span class="small muted">' + esc(sub) + '</span></span><span class="chev" aria-hidden="true">›</span></button>').join("") + "</div></section>" +
     (Cloud.on() ? '<button class="prefs-logout" data-act="cloud-logout">登出</button>' : "");
   const parts = prefsParts();

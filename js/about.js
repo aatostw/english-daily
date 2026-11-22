@@ -72,7 +72,7 @@ const INTERESTS = [
 ];
 function aboutOf(){ return S.profile ? (S.profile.about || (S.profile.about = {})) : (S.onb.about || (S.onb.about = {})); }
 function aboutSave(){ if (S.profile) saveProfile(); }
-function hasAbout(a){ a = a || (S.profile && S.profile.about); return !!(a && (ageNum(a) || a.gender || (a.interests || []).length)); }
+function hasAbout(a){ a = a || (S.profile && S.profile.about); return !!(a && (ageNum(a) || a.gender || (a.interests || []).length || (a.work || "").trim() || (a.note || "").trim())); }
 
 /* one part of the form: "age", "gender" or "interests" */
 function aboutPartHTML(part){
@@ -90,11 +90,43 @@ function aboutPartHTML(part){
 const ABOUT_STEPS = {
   age:["你的年齡"], gender:["你的性別"], interests:["你的興趣"]
 };
-/* the 關於我 page in settings */
-function aboutCardHTML(){
-  return '<section class="card pref-card"><h2 style="font-size:20px;margin:0">關於我</h2>' +
-    ["age", "gender", "interests"].map(p => '<div class="pref-group"><div class="pref-h">' + ABOUT_STEPS[p][0].replace("你的", "") + "</div>" + aboutPartHTML(p) + "</div>").join("") + "</section>";
+/* the 關於我 page in settings: a form on a draft copy, saved only with 儲存 */
+function aboutDraft(){
+  if (!S.aboutDraft) S.aboutDraft = clone((S.profile && S.profile.about) || {});
+  return S.aboutDraft;
 }
+function aboutDirty(){
+  if (!S.aboutDraft) return false;
+  const norm = a => JSON.stringify({age:ageNum(a) || 0, gender:a.gender || "", interests:(a.interests || []).slice().sort(), work:(a.work || "").trim(), note:(a.note || "").trim()});
+  return norm(S.aboutDraft) !== norm((S.profile && S.profile.about) || {});
+}
+function aboutCardHTML(){
+  const d = aboutDraft(), age = ageNum(d), on = new Set(d.interests || []), dirty = aboutDirty();
+  return '<section class="card pref-card about-form"><h2 style="font-size:20px;margin:0">關於我</h2>' +
+    '<div class="pref-group"><label class="pref-h" for="ab-age">年齡</label><div class="ab-age">' +
+      '<button class="ab-step" data-act="ab-age" data-d="-1" aria-label="減一歲">−</button>' +
+      '<input class="input" id="ab-age" type="number" inputmode="numeric" min="' + AGE_MIN + '" max="' + AGE_MAX + '" placeholder="例如 24" value="' + (age || "") + '">' +
+      '<span class="ab-unit">歲</span><button class="ab-step" data-act="ab-age" data-d="1" aria-label="加一歲">＋</button></div></div>' +
+    '<div class="pref-group"><div class="pref-h">性別</div><div class="seg" role="group" aria-label="性別">' +
+      GENDERS.map(([k, l]) => '<button data-act="ab-gender" data-v="' + k + '" aria-pressed="' + (d.gender === k) + '">' + l + "</button>").join("") + "</div></div>" +
+    '<div class="pref-group"><label class="pref-h" for="ab-work">工作</label><input class="input" id="ab-work" maxlength="40" placeholder="例如：貨運、行銷、學生" value="' + esc(d.work || "") + '"></div>' +
+    '<div class="pref-group"><div class="pref-h row between"><span>興趣</span><span class="small muted">' + on.size + ' 個</span></div><div class="chip-grid">' +
+      INTERESTS.map(([k, l]) => '<button class="chip-btn" data-act="ab-int" data-v="' + k + '" aria-pressed="' + on.has(k) + '">' + l + "</button>").join("") + "</div></div>" +
+    '<div class="pref-group"><label class="pref-h" for="ab-note">其他想讓 AI 知道的</label><textarea class="input" id="ab-note" rows="3" maxlength="200" placeholder="例如：想準備英文面試、常跟外國客戶講電話">' + esc(d.note || "") + "</textarea></div>" +
+    '<div class="ab-foot"><button class="btn block" data-act="ab-save"' + (dirty ? "" : " disabled") + ">" + (dirty ? "儲存" : "已儲存") + "</button></div></section>";
+}
+/* typing only touches the draft and the 儲存 button, so the keyboard stays open */
+function aboutSync(){
+  const b = document.querySelector('[data-act="ab-save"]'); if (!b) return;
+  const dirty = aboutDirty(); b.disabled = !dirty; b.textContent = dirty ? "儲存" : "已儲存";
+}
+document.addEventListener("input", e => {
+  const id = e.target.id; if (!/^ab-(age|work|note)$/.test(id)) return;
+  const d = aboutDraft();
+  if (id === "ab-age"){ const n = parseInt(e.target.value, 10); d.age = n >= AGE_MIN && n <= AGE_MAX ? n : (e.target.value ? d.age : 0); if (!e.target.value) delete d.age; }
+  else d[id === "ab-work" ? "work" : "note"] = e.target.value;
+  aboutSync();
+});
 /* the one-time card on the home page for people who joined before these questions existed */
 function aboutBannerHTML(){
   const p = S.profile; if (!p || hasAbout() || p.aboutAsked) return "";
@@ -112,6 +144,8 @@ function aboutPrompt(withGender){
   }
   const ints = (a.interests || []).map(k => (INTERESTS.find(x => x[0] === k) || [])[2]).filter(Boolean);
   if (ints.length) parts.push("interested in " + ints.join(", "));
+  if ((a.work || "").trim()) parts.push("works as / in: " + a.work.trim().slice(0, 40));
+  if ((a.note || "").trim()) parts.push("notes from the learner: " + a.note.trim().slice(0, 200));
   if (!parts.length) return "";
   return "About the learner: " + parts.join("; ") + ". Choose situations and examples that fit their life, without stereotypes.";
 }
@@ -131,6 +165,7 @@ function aboutSummary(){
   const a = S.profile.about || {}, out = [];
   if (ageNum(a)) out.push(ageNum(a) + " 歲");
   const g = GENDERS.find(x => x[0] === a.gender); if (g) out.push(g[1]);
+  if ((a.work || "").trim()) out.push(a.work.trim());
   if ((a.interests || []).length) out.push((a.interests || []).length + " 個興趣");
   return out.join("・");
 }
