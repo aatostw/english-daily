@@ -104,7 +104,7 @@ const defaultSettings = () => ({
     talk:{provider:"gemini", model:"gemini-3.5-flash-lite"}, review:{provider:"gemini", model:"gemini-3.5-flash-lite"}
   },
   ai:{provider:"gemini", model:"gemini-3.5-flash-lite", fastLookup:true},
-  voice:"", rate:0.9, font:"m", length:"mid", genre:"alt",
+  voice:"", rate:0.9, font:"m", length:"mid", genre:"mix",
   voiceSource:"builtin"
 });
 

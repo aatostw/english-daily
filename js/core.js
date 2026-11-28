@@ -52,14 +52,20 @@ function curChat(){ const w = curWeek(); if (!w) return {}; const d = S.chatDay 
 function artsOf(n, d){
   return Object.values(S.arts).filter(a => a.week === n && (d == null || a.day === d)).sort((a, b) => (a.day - b.day) || (a.k - b.k));
 }
-function genreFor(d, k){
+/* 「多元」：每一週用自己的順序把所有類型輪過一遍，同一週不會重複（同一天的第二篇再往後換一種） */
+function genreFor(d, k, n){
   const g = set().genre;
-  let base = g === "story" ? "story" : g === "know" ? "know" : (d % 2 === 0 ? "story" : "know");
-  if (g === "alt" && k % 2 === 1) base = base === "story" ? "know" : "story";
-  return base;
+  if (g === "story" || g === "know") return g;
+  if (g === "alt"){ let base = d % 2 === 0 ? "story" : "know"; if (k % 2 === 1) base = base === "story" ? "know" : "story"; return base; }
+  if (n == null){ const w = curWeek(); n = w ? w.n : 1; }
+  const order = GENRE_PICK.slice();
+  let seed = (n * 2654435761) >>> 0;
+  for (let i = order.length - 1; i > 0; i--){ seed = (seed * 1103515245 + 12345) >>> 0; const j = seed % (i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+  return order[(d + (k || 0) * 7) % order.length];
 }
-const GENRE = {story:"情感短文", know:"知識短文", dialog:"生活對話", humor:"幽默小品", diary:"日記書信", tips:"實用技巧", custom:"自訂"};
-const GENRE_PICK = ["story", "know", "dialog", "humor", "diary", "tips"];
+const GENRE = {story:"情感短文", know:"知識短文", dialog:"生活對話", humor:"幽默小品", diary:"日記書信", tips:"實用技巧",
+  mystery:"懸疑小謎", interview:"人物訪談", review:"心得評論", texts:"訊息往來", job:"職人一日", fable:"寓言故事", news:"小鎮新聞", custom:"自訂"};
+const GENRE_PICK = ["story", "know", "dialog", "humor", "diary", "tips", "mystery", "interview", "review", "texts", "job", "fable", "news"];
 function genreLabel(a){ return a.genre === "custom" ? (a.topic ? "自訂：" + a.topic : "自訂") : (GENRE[a.genre] || "短文"); }
 
 function toast(msg){

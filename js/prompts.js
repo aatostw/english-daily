@@ -20,8 +20,28 @@ const GENRE_SPEC = {
   humor:"Light humor: a short funny piece about an everyday situation, with a gentle twist or punchline at the end. Kind humor, no sarcasm about groups of people.",
   diary:"Diary or letter: a first-person diary entry or a short letter to someone, honest and personal, about something that happened today.",
   tips:"Practical tips: a short, friendly how-to with 3 to 5 simple tips the reader can try today, linked to the theme. Only common-sense, widely accepted advice.",
-  know:"Knowledge: explain one interesting, well-established idea or fact (psychology, health, science, language, history, or how something works) linked to the theme, with simple everyday examples. Only widely accepted facts; no invented numbers or studies."
+  know:"Knowledge: explain one interesting, well-established idea or fact (psychology, health, science, language, history, or how something works) linked to the theme, with simple everyday examples. Only widely accepted facts; no invented numbers or studies.",
+  mystery:"Little mystery: a short puzzle story. Something small is missing, strange or unexplained; drop two or three clues along the way and reveal the answer in the last paragraph. Cozy, never scary or violent.",
+  interview:"Interview: a short Q&A with one invented, ordinary person (a bus driver, a night-market cook, a retired teacher...) about their life linked to the theme. Q: and A: lines, with a one-line intro.",
+  review:"Review: an honest first-person review of a place, product, app, trip or experience linked to the theme: what was good, what was not, and who it is for. End with a short verdict.",
+  texts:"Text messages: a chat-app conversation between two or three friends or family members (name: message, one per line), with short messages, a small problem that gets sorted out, and a bit of humor.",
+  job:"A day at work: follow one invented person through a day in a specific job (morning to evening) linked to the theme; small real details of the work, one surprise, and how it ends.",
+  fable:"Fable: a short modern fable with animals or objects as characters, a clear little conflict, and a lesson the reader can feel without being lectured. One line at the end may state it simply.",
+  news:"Small-town news: a light, friendly local news report about a small invented event in a made-up neighborhood (a lost cat found, a new bakery, a community clean-up). Headline-style first sentence, who/what/where/when, a short quote from a resident. Clearly harmless and everyday; no real people, places of conflict, or politics."
 };
+/* 每篇隨機抽一點「靈感」，讓同一種類型也不會每次長得一樣 */
+const SPARK = {
+  who:["a high school student", "a retired grandmother", "a delivery driver", "a young nurse on night shifts", "a shy office worker", "a convenience store clerk", "a dad with twin kids", "a university student living alone", "a street food vendor", "a new employee on day one", "an old fisherman", "a tired freelancer", "a teenager and her grandpa", "two roommates", "a bus driver", "a café owner", "a foreign exchange student in Taiwan", "a warehouse worker"],
+  where:["a rainy night market", "a crowded MRT train", "a small mountain village", "a 24-hour convenience store", "a seaside town", "a busy hospital", "a rooftop at sunset", "an old apartment building", "a train station at dawn", "a quiet library", "a typhoon day at home", "a family dinner table", "a temple festival", "a small bakery", "a park in the early morning", "an airport gate", "a warehouse loading dock"],
+  tone:["cozy and warm", "funny", "a little suspenseful", "calm and thoughtful", "hopeful", "surprising", "bittersweet", "energetic", "gentle and nostalgic"],
+  shape:["tell it in the present tense", "start in the middle of the action", "end with a question to the reader", "tell it through a small object that matters", "use a time jump (then / now)", "include one short surprising twist", "build it around a simple contrast (before / after)", "let the last sentence echo the first", "tell it from an unexpected point of view"]
+};
+function pickOne(a){ return a[Math.floor(Math.random() * a.length)]; }
+function articleSpark(genre){
+  const out = ["Tone: " + pickOne(SPARK.tone) + ".", "Shape: " + pickOne(SPARK.shape) + "."];
+  if (genre !== "know" && genre !== "tips") out.unshift("Main character: " + pickOne(SPARK.who) + ".", "Setting: " + pickOne(SPARK.where) + ".");
+  return out.join(" ");
+}
 function pickSaved(){
   const all = Object.values(S.bank).filter(x => x && x.en);
   for (let i = all.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
@@ -37,18 +57,22 @@ function articlePrompt(w, d, k, genre, extra, topic){
     else lines.push(u + ": " + P[u].en + " (" + P[u].zh + ") - use " + (plan.focus === u ? strong : "once or twice"));
   });
   const words = plan.words.map(i => i + ": " + w.words[i].en + " (" + w.words[i].zh + ")").join("\n");
-  const earlier = artsOf(w.n).filter(a => !(a.day === d && a.k === k)).map(a => a.title).filter(Boolean);
+  /* 最近寫過的（這週和前幾週）：換角度、換角色，別再寫一樣的 */
+  const earlier = Object.values(S.arts).filter(a => a.title && !(a.week === w.n && a.day === d && a.k === k))
+    .sort((a, b) => (b.week - a.week) || (b.day - a.day) || (b.k - a.k)).slice(0, 14).map(a => a.title);
   const fp = P[plan.focus];
   const many = plan.words.length > 3;
   const easy = tierIdx() <= 1;
   return [
-    "You write daily reading pieces for " + learnerNoun() + " who is learning English. Copy the style of the TikTok account \"English Everyday\": short, simple sentences with rhythm; talk to the reader as \"you\" when it fits; warm, honest, one clear idea. No cliches like \"in today's fast-paced world\".",
+    "You write daily reading pieces for " + learnerNoun() + " who is learning English. Write like a good graded-reader author: simple, clear sentences with rhythm, but vivid and specific — real names, places, objects, sounds, small actions. Let the voice fit the genre (a mystery feels different from a review or a text chat). One clear idea per piece. No cliches like \"in today's fast-paced world\", no generic moral lessons, no motivational-poster lines.",
+    "Make every piece feel different from the last: new characters (vary age, job and name; avoid the most common names like Mia, Ken, Tom, Lily, Anna), a new setting, a new kind of problem.",
     "Rhythm, not repetition: you may echo a phrase once for effect (\"They wait. They wait for a friend.\"), but every sentence must add something new: a detail, an action, a feeling, a reason. Never use the same sentence frame more than twice in a row, and never repeat a sentence. Fill the length with more concrete moments and details, not with filler.",
     "",
     "Learner level: " + levelText(),
     aboutPrompt(),
     "Genre: " + (genre === "custom" ? "Written to the learner's own request: \"" + String(topic || "").slice(0, 80) + "\". Write that kind of piece (still linked to the week theme where it fits), and follow every rule below." : GENRE_SPEC[genre] || GENRE_SPEC.story),
-    "Week theme: " + w.theme_en + " (" + w.theme_zh + ")",
+    "Week theme: " + w.theme_en + " (" + w.theme_zh + "). The theme is a starting point, not a cage: take a fresh, specific angle on it.",
+    genre === "custom" ? "" : "Today's spark (use it to make the piece fresh; adapt it if it clashes with the genre): " + articleSpark(genre),
     "Length: about " + L.words + " words (about " + L.min + " minutes to read aloud).",
     easy ? "Keep sentences short and easy, but to reach the length tell more: small scenes, examples, what happens next. A few extra everyday words beyond the level list are fine when needed." : "",
     "",
@@ -65,7 +89,7 @@ function articlePrompt(w, d, k, genre, extra, topic){
     "- Every use of a target word: {{the words as they appear|number}}  e.g. {{settled in|4}}",
     "- Every use of a pattern: wrap the words you actually wrote, exactly as they appear in the sentence: \"((You're used to|A)) waking up early\", \"((She wants to|A)) rest\". The markup goes around existing words; never add the pattern's words a second time. WRONG: \"You want to ((I want to|A)) eat\". RIGHT: \"((You want to|A)) eat\". Use the labels exactly as given above.",
     "- Use exactly {{ }} and (( )). Never use ** or [[ ]]. Never put markup inside markup. No other formatting: no #, no lists.",
-    earlier.length ? "Earlier pieces this week (choose a different angle and story): " + earlier.join("; ") : "",
+    earlier.length ? "Recent pieces the learner has already read (do NOT repeat their story, characters, setting or angle): " + earlier.join("; ") : "",
     "",
     "Output exactly this, nothing before or after:",
     "TITLE: <English title, at most 7 words>",

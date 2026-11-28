@@ -66,7 +66,7 @@ async function generateArticle(n, d, k, pick, topic){
   const w = S.weeks[n]; if (!w) return;
   const key = "gen-" + n + "-" + d;
   if (S.busy[key]) return;
-  const genre = pick === "random" ? GENRE_PICK[Math.floor(Math.random() * GENRE_PICK.length)] : GENRE[pick] ? pick : genreFor(d, k);
+  const genre = pick === "random" ? GENRE_PICK[Math.floor(Math.random() * GENRE_PICK.length)] : GENRE[pick] ? pick : genreFor(d, k, n);
   topic = genre === "custom" ? String(topic || "").trim().slice(0, 80) : "";
   const ctl = new AbortController();
   S.busy[key] = true; S.err[key] = "";

@@ -338,7 +338,7 @@ main.flush{padding:0;gap:0;overflow:hidden}
 .send-btn:active{transform:translateY(2px);box-shadow:0 1px 0 #2A4A68}
 .send-btn:disabled{opacity:.5}
 .settle-btn{flex:none;height:46px;white-space:nowrap}
-.genre-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+.genre-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .genre-btn{min-height:46px;border:0;border-radius:12px;background:var(--field);color:var(--ink);font-weight:700;font-size:15px;font-family:inherit;transition:transform .1s}
 .genre-btn:active{transform:scale(.96)}
 .genre-btn.rand{grid-column:1 / -1;background:#FFF4D6;color:#8A5A00}

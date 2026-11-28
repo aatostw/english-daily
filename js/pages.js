@@ -84,7 +84,7 @@ function articleCardHTML(w, d){
   const plus = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
   let html = '<section class="card art-card"><div class="label">' + DAY_NAMES[d] + "的文章 · " + plan.label + "</div>";
   if (!arts.length){
-    const g = genreFor(d, 0);
+    const g = genreFor(d, 0, w.n);
     html += '<div class="art-row"><div class="art-t"><span class="chip">' + GENRE[g] + "</span></div>" +
       '<button class="btn art-go" data-act="gen" data-n="' + w.n + '" data-d="' + d + '" data-k="0"' + (busy ? " disabled" : "") + ">" + (busy ? '<span class="spinner"></span>正在寫' : "產生文章") + "</button></div>";
   } else {
@@ -153,7 +153,7 @@ function dailyHistoryHTML(){
     const a = r.a, sub = "第 " + r.w.n + " 週 · " + esc(r.w.theme_zh || "") + " · " + DAY_PLAN[r.d].label;
     return a
       ? '<button class="day-row" data-act="open-art" data-id="' + artId(a) + '"><span class="d"><b>' + DAY_NAMES[r.d] + "</b><span>" + md(r.date) + '</span></span><span class="t"><div class="en">' + esc(a.title) + '</div><div class="sub">' + sub + '</div></span><span class="status' + (a.read ? " read" : "") + '">' + (a.read ? "讀完了" : "未讀完") + "</span></button>"
-      : '<button class="day-row" data-act="gen" data-n="' + r.w.n + '" data-d="' + r.d + '" data-k="0"><span class="d"><b>' + DAY_NAMES[r.d] + "</b><span>" + md(r.date) + '</span></span><span class="t"><div class="en">' + GENRE[genreFor(r.d, 0)] + '</div><div class="sub">' + sub + '</div></span><span class="status">' + (S.busy["gen-" + r.w.n + "-" + r.d] ? "產生中" : "點一下產生") + "</span></button>";
+      : '<button class="day-row" data-act="gen" data-n="' + r.w.n + '" data-d="' + r.d + '" data-k="0"><span class="d"><b>' + DAY_NAMES[r.d] + "</b><span>" + md(r.date) + '</span></span><span class="t"><div class="en">' + GENRE[genreFor(r.d, 0, r.w.n)] + '</div><div class="sub">' + sub + '</div></span><span class="status">' + (S.busy["gen-" + r.w.n + "-" + r.d] ? "產生中" : "點一下產生") + "</span></button>";
   }).join("") + "</div></section>";
 }
 function secTitle(t){ return '<h2 class="sec-title">' + t + "</h2>"; }

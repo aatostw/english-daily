@@ -7,6 +7,8 @@ async function loadAll(){
   const base = defaultSettings();
   p.settings = Object.assign(base, p.settings || {});
   p.settings.models = Object.assign(defaultSettings().models, (p.settings && p.settings.models) || {});
+  /* 文章類型加了「多元」：原本用預設「輪流」的人換成多元（只換一次，之後照自己的選擇） */
+  if (!p.settings.genreMix){ if (p.settings.genre === "alt") p.settings.genre = "mix"; p.settings.genreMix = true; }
   const [weeks, arts, convs, words, chats, news] = await Promise.all([Store.list("week"), Store.list("art"), Store.list("conv"), Store.list("word"), Store.list("chat"), Store.list("news")]);
   S.news = {}; news.forEach(x => { const id = x._id; delete x._id; S.news[id] = x; });
   S.chats = {}; chats.forEach(c => { delete c._id; S.chats[c.week + "-" + c.day] = c; });

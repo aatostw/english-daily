@@ -263,7 +263,7 @@ function prefsParts(){
     '<div class="pref-group"><div class="pref-h">文章長度</div><div class="seg big">' +
       ["short","mid","long"].map(k => opt("length", k, "<b>" + LENGTHS[k].label + '</b><small>' + LENGTHS[k].min + " 分鐘</small>")).join("") + "</div></div>" +
     '<div class="pref-group"><div class="pref-h">文章類型</div><div class="seg big">' +
-      opt("genre", "alt", "<b>輪流</b><small>情感＋知識</small>") + opt("genre", "story", "<b>情感</b><small>小故事</small>") + opt("genre", "know", "<b>知識</b><small>長知識</small>") + "</div></div>" +
+      opt("genre", "mix", "<b>多元</b><small>13 種輪流</small>") + opt("genre", "alt", "<b>輪流</b><small>情感＋知識</small>") + opt("genre", "story", "<b>情感</b><small>小故事</small>") + opt("genre", "know", "<b>知識</b><small>長知識</small>") + "</div></div>" +
     '<div class="pref-group"><div class="pref-h">難度</div><div class="tier-grid">' +
       TIERS.map((t, i) => '<button data-act="set-tier" data-i="' + i + '" aria-pressed="' + (tierIdx() === i) + '"><span class="tier-n">' + (i + 1) + "</span>" + t.name + "</button>").join("") +
       '</div><div class="tier-desc">' + esc(TIERS[tierIdx()].desc) + "</div></div></section>";
