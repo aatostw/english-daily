@@ -32,24 +32,85 @@ function parseSegs(p){
   if (last < p.length) out.push({t:"plain", text:cleanBraces(p.slice(last))});
   return dedupePats(out);
 }
-/* The AI sometimes writes a pattern and then adds it again inside the markup:
-   "You want to ((I want to|A)) eat". Drop the copy and mark the words that were already there. */
+/* 第一層修正：AI 有時把字寫了一次，又在標記裡再寫一次——
+   單字："the lobby {{lobby|0}}"、句型："You want to ((I want to|A)) eat"。
+   留下標記、拿掉旁邊重複的那份；句型保留 AI 實際寫的主詞。顯示時就跑，所以舊文章也會修好。 */
+const FIX = {n:0};
+const WORD_RE = /[A-Za-z][A-Za-z'’-]*/g;
+function sameWord(a, b){
+  a = a.toLowerCase().replace(/’/g, "'"); b = b.toLowerCase().replace(/’/g, "'");
+  if (a === b) return true;
+  const n = Math.max(3, Math.min(a.length, b.length) - 2);
+  return a.length > 3 && b.length > 3 && a.slice(0, n) === b.slice(0, n);   /* settle / settled / settles */
+}
+/* plain 文字結尾（或開頭）是不是跟 words 一樣的幾個字；回傳要切掉的位置 */
+function copyAtEnd(text, words, loose){
+  const toks = [...text.matchAll(WORD_RE)];
+  if (toks.length < words.length) return -1;
+  const tail = toks.slice(toks.length - words.length);
+  if (text.slice(tail[tail.length - 1].index + tail[tail.length - 1][0].length).trim()) return -1;   /* 中間隔了標點就不算 */
+  const ok = tail.every((t, i) => (loose && i === 0) || sameWord(t[0], words[i]));
+  return ok ? tail[0].index : -1;
+}
+function copyAtStart(text, words){
+  const toks = [...text.matchAll(WORD_RE)].slice(0, words.length);
+  if (toks.length < words.length || text.slice(0, toks[0].index).trim()) return -1;
+  return toks.every((t, i) => sameWord(t[0], words[i])) ? toks[toks.length - 1].index + toks[toks.length - 1][0].length : -1;
+}
 function dedupePats(out){
-  const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  for (let i = 1; i < out.length; i++){
-    const seg = out[i], prev = out[i - 1];
-    if (seg.t !== "pt" || prev.t !== "plain") continue;
-    const toks = seg.text.trim().split(/\s+/).filter(Boolean);
-    if (!toks.length) continue;
-    const rest = toks.slice(1).map(reEsc).join("\\s+");
-    const re = new RegExp("(^|[^A-Za-z'’])(" + (toks.length > 1 ? "[A-Za-z'’]+\\s+" + rest : reEsc(toks[0])) + ")\\s*$", "i");
-    const m = prev.text.match(re);
-    if (!m) continue;
-    prev.text = prev.text.slice(0, m.index + m[1].length);
-    seg.text = m[2];
-    if (!prev.text){ out.splice(i - 1, 1); i--; }
+  for (let i = 0; i < out.length; i++){
+    const seg = out[i]; if (seg.t !== "pt" && seg.t !== "kw") continue;
+    const words = seg.text.match(WORD_RE) || []; if (!words.length) continue;
+    const prev = out[i - 1], next = out[i + 1];
+    if (prev && prev.t === "plain"){
+      /* 句型的主詞常常不一樣（You want to / I want to）：第一個字不比，留下 AI 實際寫的那份 */
+      const loose = seg.t === "pt" && words.length > 2;
+      let at = copyAtEnd(prev.text, words, loose);
+      /* 單字只重複了前半：「settle {{settled in|1}}」 */
+      for (let k = words.length - 1; at < 0 && seg.t === "kw" && k >= 1; k--) at = copyAtEnd(prev.text, words.slice(0, k), false);
+      if (at >= 0){
+        const copy = prev.text.slice(at).trim();
+        prev.text = prev.text.slice(0, at);
+        if (seg.t === "pt") seg.text = copy;
+        FIX.n++;
+        if (!prev.text){ out.splice(i - 1, 1); i--; }
+        continue;
+      }
+    }
+    if (next && next.t === "plain"){
+      const end = copyAtStart(next.text, words);
+      if (end >= 0){ next.text = next.text.slice(end); FIX.n++; if (!next.text){ out.splice(i + 1, 1); } }
+    }
   }
+  /* 一般文字裡連續重複的字：「good career career」→「good career」（短字和 that、had 這種本來就可能連用的不動） */
+  const KEEP = new Set(["that", "had", "very", "knock", "bye", "really", "never", "again"]);
+  out.forEach(seg => {
+    if (seg.t !== "plain") return;
+    seg.text = seg.text.replace(/\b([A-Za-z]{4,})(\s+)\1\b/gi, (m, w, sp) => { if (KEEP.has(w.toLowerCase())) return m; FIX.n++; return w; });
+  });
+  /* 標記和前一個字一樣：「career {{career|2}}」已在上面處理；標記後面緊接同一個標記的字也處理掉了 */
   return out;
+}
+/* 把一篇文章的標記整理好再存（第一層），回傳修正了幾處 */
+function fixMarkup(body){
+  const before = FIX.n;
+  const paras = String(body || "").replace(/\r/g, "").trim().split(/\n\s*\n/);
+  const fixed = paras.map(p => parseSegs(p.replace(/\n/g, " ").trim()).map(s => s.t === "kw" ? "{{" + s.text + "|" + s.ref + "}}" : s.t === "pt" ? "((" + s.text + "|" + s.ref + "))" : s.text).join("").replace(/ {2,}/g, " ").replace(/ ([,.!?;:])/g, "$1")).join("\n\n");
+  return {body:fixed, fixes:FIX.n - before};
+}
+/* 第二層核對：每個目標單字、句型實際用了幾次，還有沒有修不掉的怪地方（給之後要不要請 AI 修判斷用） */
+function checkArticle(body, wordIdx, pats){
+  const segs = String(body || "").split(/\n\s*\n/).flatMap(p => parseSegs(p));
+  const kw = {}, pt = {};
+  segs.forEach(s => { if (s.t === "kw") kw[s.ref] = (kw[s.ref] || 0) + 1; if (s.t === "pt") pt[s.ref] = (pt[s.ref] || 0) + 1; });
+  const issues = [];
+  (wordIdx || []).forEach(i => { if (!kw[i]) issues.push("missing-word:" + i); });
+  (pats || []).forEach(k => { if (!pt[k]) issues.push("missing-pattern:" + k); });
+  const plain = segs.filter(s => s.t === "plain").map(s => s.text).join(" ");
+  if (/\{\{|\}\}|\(\(|\)\)|\*\*|\[\[/.test(plain)) issues.push("broken-markup");
+  const sents = stripMarkup(String(body || "").replace(/\n/g, " ")).split(/(?<=[.!?])\s+/).map(x => x.trim().toLowerCase()).filter(x => x.length > 12);
+  if (new Set(sents).size < sents.length) issues.push("repeated-sentence");
+  return {kw, pt, issues};
 }
 function stripMarkup(p){ return parseSegs(p).map(s => s.text).join(""); }
 function resolveKw(text, ref, words){

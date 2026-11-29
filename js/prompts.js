@@ -86,7 +86,7 @@ function articlePrompt(w, d, k, genre, extra, topic){
     (extra && extra.length ? "\nSaved words the learner is reviewing (use the ones that fit naturally, at least " + Math.min(3, extra.length) + " of them, same markup with these numbers):\n" + extra.map((x, i) => (6 + i) + ": " + x.en + " (" + x.zh + ")").join("\n") : ""),
     "",
     "Markup rules (the app reads them):",
-    "- Every use of a target word: {{the words as they appear|number}}  e.g. {{settled in|4}}",
+    "- Every use of a target word: {{the words as they appear|number}}  e.g. {{settled in|4}}. The markup REPLACES the word; never write the word and then the markup. WRONG: \"the lobby {{lobby|0}}\". RIGHT: \"the {{lobby|0}}\".",
     "- Every use of a pattern: wrap the words you actually wrote, exactly as they appear in the sentence: \"((You're used to|A)) waking up early\", \"((She wants to|A)) rest\". The markup goes around existing words; never add the pattern's words a second time. WRONG: \"You want to ((I want to|A)) eat\". RIGHT: \"((You want to|A)) eat\". Use the labels exactly as given above.",
     "- Use exactly {{ }} and (( )). Never use ** or [[ ]]. Never put markup inside markup. No other formatting: no #, no lists.",
     earlier.length ? "Recent pieces the learner has already read (do NOT repeat their story, characters, setting or angle): " + earlier.join("; ") : "",
