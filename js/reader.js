@@ -381,7 +381,7 @@ function drawSheet(){
     '<div class="sh-head"><div style="min-width:0"><div class="sh-word' + (o.phrase ? " phrase" : "") + '">' + esc(d.en || d.word) + "</div>" +
     '<div class="sh-ipa">' + (d.ipa ? esc(d.ipa) : (o.state === "loading" ? '<span class="skel" style="width:90px"></span>' : "")) + (d.pos ? '<span class="chip">' + esc(d.pos) + "</span>" : "") +
     (d.lemma && d.word && d.lemma.toLowerCase() !== d.word.toLowerCase() ? '<span class="small">原形：<span class="en">' + esc(d.lemma) + "</span></span>" : "") + "</div></div>" +
-    '<div class="sh-say"><button class="icon-btn" data-act="say" data-text="' + esc(head) + '" aria-label="朗讀">' + ICON.speaker + '</button><button class="icon-btn mic" data-act="shadow" data-text="' + esc(head) + '" aria-label="跟讀評分">' + MIC_SVG + '</button></div></div>';
+    '<div class="sh-say"><button class="icon-btn ask-ai' + (o.ask ? " on" : "") + '" data-act="ask-ai" aria-label="問 AI" aria-pressed="' + !!o.ask + '">AI</button><button class="icon-btn" data-act="say" data-text="' + esc(head) + '" aria-label="朗讀">' + ICON.speaker + '</button><button class="icon-btn mic" data-act="shadow" data-text="' + esc(head) + '" aria-label="跟讀評分">' + MIC_SVG + '</button></div></div>';
   if (o.state === "loading"){
     html += '<div class="stack"><div class="skel" style="width:70%"></div><div class="skel" style="width:45%"></div><div class="skel" style="width:85%"></div></div>';
   } else if (o.state === "error" || o.state === "noai"){
@@ -401,7 +401,9 @@ function drawSheet(){
   }
   html += '<div class="links"><a class="btn soft sm" href="' + cambridge(head) + '" target="_blank" rel="noopener" data-act="open-ext">劍橋字典 ↗</a><a class="btn soft sm" href="' + gtrans(head) + '" target="_blank" rel="noopener" data-act="open-ext">Google 翻譯 ↗</a>' +
     '<button class="icon-btn ' + (starred ? "on" : "") + '" data-act="star" aria-pressed="' + starred + '" aria-label="' + (starred ? "取消收藏" : "收藏") + '"' + (o.state === "loading" ? " disabled" : "") + ">" + (starred ? ICON.starOn : ICON.star) + "</button></div>";
+  if (o.ask) html += askHTML(o);
   $("#sheet-card").innerHTML = html;
+  if (o.ask) askAfterDraw(o);
   /* Start making the audio now, so pressing play is instant: word first, then the sentences. */
   const says = [...document.querySelectorAll("#sheet-card [data-act=say]")].map(b => b.dataset.text).filter(Boolean);
   if (says.length) TTS.pocketPrefetch([...new Set(says)], true);
@@ -448,3 +450,56 @@ function onWordTap(el){
     openSheet({state:"loading", sentence, pat, data:{word, lemma:""}});
   }
 }
+
+/* ---------- 單字卡的［AI］：針對這個字、這一句接著問 ---------- */
+const ASK_CHIPS = ["還能怎麼用？", "跟意思相近的字差在哪？", "幫我造兩個生活例句", "這一句的文法"];
+function askHTML(o){
+  const a = o.ask;
+  let html = '<section class="ask-box" id="ask-box"><div class="label">問 AI</div>';
+  if (!a.turns.length && !a.busy) html += '<div class="ask-chips">' + ASK_CHIPS.map(q => '<button class="chip-btn" data-act="ask-chip" data-q="' + esc(q) + '">' + esc(q) + "</button>").join("") + "</div>";
+  html += '<div class="ask-msgs">' + a.turns.map(t => '<div class="ask-msg ' + (t.role === "user" ? "me" : "ai") + '">' + askText(t.content) + "</div>").join("") +
+    (a.busy ? '<div class="ask-msg ai" id="ask-live">' + (a.live ? askText(a.live) : '<span class="spinner"></span>') + "</div>" : "") + "</div>" +
+    (a.err ? '<div class="err">' + esc(a.err) + "</div>" : "") +
+    '<div class="ask-in"><textarea class="input" id="ask-input" rows="1" maxlength="400" placeholder="想問這個字或這一句什麼？">' + esc(a.draft || "") + '</textarea>' +
+    '<button class="ask-send" data-act="ask-send" aria-label="送出"' + (a.busy ? " disabled" : "") + '><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div></section>';
+  return html;
+}
+function askText(t){ return esc(String(t || "").replace(/\*\*/g, "").replace(/^#+\s*/gm, "").trim()).replace(/\n/g, "<br>"); }
+function askAfterDraw(o){
+  const card = $("#sheet-card");
+  if (o.ask.scroll){ o.ask.scroll = false; requestAnimationFrame(() => { card.scrollTop = card.scrollHeight; }); }
+  if (o.ask.focus){ o.ask.focus = false; const i = $("#ask-input"); if (i) i.focus({preventScroll:true}); }
+}
+function askContext(o){
+  const d = o.data || {}, art = S.reader && S.reader.art;
+  return [
+    "You are a friendly English tutor for " + learnerNoun(true) + " (level " + levelText() + "). The learner is reading" + (art && art.title ? ' "' + art.title + '"' : " an English text") + " and tapped a word. Keep helping with follow-up questions about it.",
+    'Word: "' + (d.lemma || d.en || d.word || "") + '"' + (d.pos ? " (" + d.pos + ")" : "") + (d.zh ? ", meaning: " + d.zh : "") + (d.in_context_zh ? ", here: " + d.in_context_zh : ""),
+    o.sentence ? 'Sentence: "' + o.sentence + '"' : "",
+    "Answer in Traditional Chinese as used in Taiwan, with English examples where useful. Be short and concrete: at most about 6 short lines. Plain text only: no markdown, no headings, no tables. Use simple dashes for a short list if needed."
+  ].filter(Boolean).join("\n");
+}
+async function askSend(o, q){
+  const a = o.ask; q = String(q || "").trim(); if (!q || a.busy) return;
+  a.turns.push({role:"user", content:q}); a.draft = ""; a.busy = true; a.live = ""; a.err = ""; a.scroll = true; drawSheet();
+  const turns = [{role:"user", content:askContext(o)}, {role:"assistant", content:"好，請問。"}].concat(a.turns.slice(-12));
+  let pending = false;
+  try {
+    const res = await ai("review", turns, {cache:false, onText: ({text}) => {
+      a.live = text;
+      if (pending) return; pending = true;
+      requestAnimationFrame(() => { pending = false; const el = $("#ask-live"); if (el && S.sheet === o){ el.innerHTML = askText(a.live); const c = $("#sheet-card"); c.scrollTop = c.scrollHeight; } });
+    }});
+    a.turns.push({role:"assistant", content:String(res.text || "").trim() || "（沒有回答，請再問一次）"});
+  } catch (e) { a.err = aiErr(e); }
+  a.busy = false; a.live = ""; a.scroll = true; a.focus = true;
+  if (S.sheet === o) drawSheet();
+}
+/* ACT 在 actions.js 才建立（比這個檔晚載入），所以等頁面載完再掛上去 */
+document.addEventListener("DOMContentLoaded", () => Object.assign(ACT, {
+  "ask-ai": () => { const o = S.sheet; if (!o || !o.data) return; o.ask = o.ask ? null : {turns:[], draft:"", busy:false, live:"", err:"", scroll:true, focus:true}; drawSheet(); },
+  "ask-chip": el => { const o = S.sheet; if (o && o.ask) askSend(o, el.dataset.q); },
+  "ask-send": () => { const o = S.sheet, i = $("#ask-input"); if (o && o.ask && i) askSend(o, i.value); }
+}));
+document.addEventListener("input", e => { if (e.target.id === "ask-input" && S.sheet && S.sheet.ask){ S.sheet.ask.draft = e.target.value; e.target.style.height = "auto"; e.target.style.height = Math.min(120, e.target.scrollHeight) + "px"; } });
+document.addEventListener("keydown", e => { if (e.target.id === "ask-input" && e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); ACT["ask-send"](); } });
