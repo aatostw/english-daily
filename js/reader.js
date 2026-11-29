@@ -408,12 +408,19 @@ function drawSheet(){
 }
 async function lookupWord(o){
   const key = o.data.word.toLowerCase() + "|" + (o.sentence || "");
-  if (LOOKUP.has(key)){ o.data = Object.assign({}, o.data, LOOKUP.get(key)); o.state = "ready"; drawSheet(); return; }
+  /* 有意思才算查到：AI 偶爾回一個空殼（只有 word），那樣不存、不顯示成功 */
+  const useful = x => !!(x && (x.zh || x.in_context_zh));
+  if (LOOKUP.has(key) && useful(LOOKUP.get(key))){ o.data = Object.assign({}, o.data, LOOKUP.get(key)); o.state = "ready"; drawSheet(); return; }
   try {
-    const r = await aiJson("lookup", o.phrase ? phrasePrompt(o.data.word, o.sentence || o.data.word) : lookupPrompt(o.data.word, o.sentence || o.data.word), {cache:{gcTime:86400000}});
-    if (!r || typeof r !== "object") throw {code:"invalid_json"};
-    const clean = {};
-    ["lemma","ipa","pos","zh","in_context_zh","example_en","example_zh","sentence_zh"].forEach(k => { if (r[k]) clean[k] = String(r[k]); });
+    const prompt = o.phrase ? phrasePrompt(o.data.word, o.sentence || o.data.word) : lookupPrompt(o.data.word, o.sentence || o.data.word);
+    let clean = {};
+    for (let tries = 0; tries < 2 && !useful(clean); tries++){
+      const r = await aiJson("lookup", prompt, tries ? {cache:false} : {cache:{gcTime:86400000}});
+      if (!r || typeof r !== "object") continue;
+      clean = {};
+      ["lemma","ipa","pos","zh","in_context_zh","example_en","example_zh","sentence_zh"].forEach(k => { if (r[k]) clean[k] = String(r[k]); });
+    }
+    if (!useful(clean)) throw {code:"invalid_json"};
     LOOKUP.set(key, clean); saveLookup();
     if (S.sheet !== o) return;
     o.data = Object.assign({}, o.data, clean); o.state = "ready"; drawSheet();

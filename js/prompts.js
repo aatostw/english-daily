@@ -31,6 +31,7 @@ const GENRE_SPEC = {
 };
 /* 每篇隨機抽一點「靈感」，讓同一種類型也不會每次長得一樣 */
 const SPARK = {
+  name:["Jason", "Wei", "Amy", "Kevin", "Sara", "Daniel", "Yuting", "Hiro", "Nora", "Omar", "Priya", "Leo", "Emma", "Chen", "Ryan", "Nina", "Ivan", "Mei", "Sam", "Linda", "Marco", "Hana", "Ethan", "Zoe", "Alan", "Jenny"],
   who:["a high school student", "a retired grandmother", "a delivery driver", "a young nurse on night shifts", "a shy office worker", "a convenience store clerk", "a dad with twin kids", "a university student living alone", "a street food vendor", "a new employee on day one", "an old fisherman", "a tired freelancer", "a teenager and her grandpa", "two roommates", "a bus driver", "a café owner", "a foreign exchange student in Taiwan", "a warehouse worker"],
   where:["a rainy night market", "a crowded MRT train", "a small mountain village", "a 24-hour convenience store", "a seaside town", "a busy hospital", "a rooftop at sunset", "an old apartment building", "a train station at dawn", "a quiet library", "a typhoon day at home", "a family dinner table", "a temple festival", "a small bakery", "a park in the early morning", "an airport gate", "a warehouse loading dock"],
   tone:["cozy and warm", "funny", "a little suspenseful", "calm and thoughtful", "hopeful", "surprising", "bittersweet", "energetic", "gentle and nostalgic"],
@@ -39,7 +40,7 @@ const SPARK = {
 function pickOne(a){ return a[Math.floor(Math.random() * a.length)]; }
 function articleSpark(genre){
   const out = ["Tone: " + pickOne(SPARK.tone) + ".", "Shape: " + pickOne(SPARK.shape) + "."];
-  if (genre !== "know" && genre !== "tips") out.unshift("Main character: " + pickOne(SPARK.who) + ".", "Setting: " + pickOne(SPARK.where) + ".");
+  if (genre !== "know" && genre !== "tips") out.unshift("Main character: " + pickOne(SPARK.who) + ", named " + pickOne(SPARK.name) + ".", "Setting: " + pickOne(SPARK.where) + ".");
   return out.join(" ");
 }
 function pickSaved(){
@@ -65,7 +66,8 @@ function articlePrompt(w, d, k, genre, extra, topic){
   const easy = tierIdx() <= 1;
   return [
     "You write daily reading pieces for " + learnerNoun() + " who is learning English. Write like a good graded-reader author: simple, clear sentences with rhythm, but vivid and specific — real names, places, objects, sounds, small actions. Let the voice fit the genre (a mystery feels different from a review or a text chat). One clear idea per piece. No cliches like \"in today's fast-paced world\", no generic moral lessons, no motivational-poster lines.",
-    "Make every piece feel different from the last: new characters (vary age, job and name; avoid the most common names like Mia, Ken, Tom, Lily, Anna), a new setting, a new kind of problem.",
+    "Make every piece feel different from the last: new characters (vary age and job), a new setting, a new kind of problem.",
+    "Character names: short, easy to say, and clearly names. Never use a name that is also an everyday English word (Saffron, Rose, Hope, Grace, Sunny, Bill, Joy, Pearl, River…): learners will think it is vocabulary and look it up.",
     "Rhythm, not repetition: you may echo a phrase once for effect (\"They wait. They wait for a friend.\"), but every sentence must add something new: a detail, an action, a feeling, a reason. Never use the same sentence frame more than twice in a row, and never repeat a sentence. Fill the length with more concrete moments and details, not with filler.",
     "",
     "Learner level: " + levelText(),
@@ -104,7 +106,8 @@ function lookupPrompt(word, sentence){
     "An English learner in Taiwan tapped a word while reading.",
     'Word: "' + word + '"',
     'Sentence: "' + sentence + '"',
-    "Reply with only JSON. All Chinese in Traditional Chinese (Taiwan).",
+    "Reply with only JSON. All Chinese in Traditional Chinese (Taiwan). Always fill zh and in_context_zh.",
+    "If the word is a person's or pet's name in this sentence: pos \"人名\", zh \"人名\" plus a common Chinese transliteration, in_context_zh says it is a character's name; do not list other meanings, and leave example_en and example_zh empty.",
     '{"word":"<as tapped>","lemma":"<dictionary form; for a phrasal verb in the sentence, the whole phrase>","ipa":"<American IPA of the lemma, with slashes>","pos":"<名詞/動詞/形容詞/副詞/介系詞/片語動詞…>","zh":"<common meanings, short>","in_context_zh":"<what it means in THIS sentence, one short line>","example_en":"<a new, simple example sentence>","example_zh":"<its translation>","sentence_zh":"<natural translation of the whole sentence>"}'
   ].join("\n");
 }
