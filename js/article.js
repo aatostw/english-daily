@@ -138,29 +138,36 @@ function wordForm(t, b){
   if (/(?:[^f]f|fe)$/.test(b) && t === b.replace(/fe?$/, "ves")) return true;   /* shelf → shelves、knife → knives */
   return !!y && ["ies", "ied", "ier", "iest", "ily"].some(e => t === y + e);
 }
-const wkey = en => (String(en || "").toLowerCase().replace(/’/g, "'").match(/[a-z][a-z'-]*/g) || []).join(" ");
+/* 比對用的寫法：去掉括號裡的補充、sb/sth 這類代稱，「A / B」只取第一個。例：「look forward to (doing sth)」→「look forward to」 */
+const WK_SKIP = new Set(["sb", "sth", "someone", "somebody", "something", "one's", "oneself"]);
+const wkey = en => (String(en || "").toLowerCase().replace(/’/g, "'").replace(/\([^)]*\)|\[[^\]]*\]/g, " ").split(/[\/;,]/)[0]
+  .match(/[a-z][a-z'-]*/g) || []).filter(x => !WK_SKIP.has(x)).join(" ");
 /* 單字庫：［收藏］頁的「每週單字」（每一週的）＋「我的收藏」。文章畫黃線的字只看這份，
    所以收藏、取消收藏、新的一週，舊文章重畫時都會跟著變。 */
 function wordLibrary(){
   const out = [], seen = new Set();
-  const add = x => { const k = wkey(x && x.en); if (!k || seen.has(k)) return; seen.add(k); out.push(x); };
-  Object.values(S.weeks || {}).sort((a, b) => b.n - a.n).forEach(w => (w.words || []).forEach(add));
-  Object.values(S.bank || {}).forEach(add);
+  const add = (x, kind) => { const k = wkey(x && x.en); if (!k || seen.has(k)) return; seen.add(k); out.push({x, kind}); };
+  Object.values(S.bank || {}).forEach(x => add(x, "star"));   /* 每週單字也收藏了：算收藏（黃色） */
+  Object.values(S.weeks || {}).sort((a, b) => b.n - a.n).forEach(w => (w.words || []).forEach(x => add(x, "week")));
   return out;
 }
+/* 每週單字：淺綠底；收藏：黃色螢光筆 */
+const kwClass = kind => kind === "star" ? "kw" : "kw wk";
 /* 要畫線的字（片語先比）＋ keys（判斷 AI 標記的字還要不要畫線）。單字庫裡、文章沒有的字接在 ctx.words 後面，點了就看得到解釋。
    own：文章自己的單字也算（新聞單字、新手的範例文章） */
 function markTargets(ctx, own){
-  const list = [], keys = new Set();
-  const add = (x, k) => {
+  const list = [], keys = new Map();
+  const add = (x, k, kind) => {
     const key = wkey(x.en); if (!key || keys.has(key)) return;
     if (k < 0){ k = ctx.words.findIndex(w => w && wkey(w.en) === key); if (k < 0){ k = ctx.words.length; ctx.words.push(Object.assign({}, x)); } }
-    keys.add(key);
+    keys.set(key, kind);
     const t = key.split(" ");
-    if (t.length > 1 || t[0].length >= 3) list.push({t, k});   /* go、do 這種太短的字只在 AI 有標記時畫線 */
+    if (t.length > 1 || t[0].length >= 3) list.push({t, k, kind});   /* go、do 這種太短的字只在 AI 有標記時畫線 */
   };
-  if (own) ctx.words.slice().forEach((x, i) => { if (x && x.en) add(x, i); });
-  wordLibrary().forEach(x => add(x, -1));
+  const lib = wordLibrary();
+  lib.filter(e => e.kind === "star").forEach(e => add(e.x, -1, "star"));
+  if (own) ctx.words.slice().forEach((x, i) => { if (x && x.en) add(x, i, "week"); });
+  lib.filter(e => e.kind === "week").forEach(e => add(e.x, -1, "week"));
   list.sort((a, b) => b.t.length - a.t.length);
   return {list, keys};
 }
@@ -186,7 +193,7 @@ function findMarks(parts, targets){
       }
       if (ok){ hit = tg; break; }
     }
-    if (hit){ marks[pos[p]] = {end:pos[p + hit.t.length - 1], k:hit.k}; p += hit.t.length; } else p++;
+    if (hit){ marks[pos[p]] = {end:pos[p + hit.t.length - 1], k:hit.k, kind:hit.kind}; p += hit.t.length; } else p++;
   }
   return marks;
 }
@@ -205,7 +212,7 @@ function renderBody(body, ctxId, opts){
       const marks = seg.t === "plain" ? findMarks(parts, targets) : {};
       for (let i = 0; i < parts.length; i++){
         const t = parts[i]; if (!t) continue;
-        if (marks[i]){ open = marks[i]; sh += '<span class="kw" data-k="' + open.k + '">'; }
+        if (marks[i]){ open = marks[i]; sh += '<span class="' + kwClass(open.kind) + '" data-k="' + open.k + '">'; }
         if (i % 2 === 1){ sh += '<span class="w" data-s="' + si + '">' + esc(t) + "</span>"; buf += t; if (open && open.end === i){ sh += "</span>"; open = null; } }
         else {
           sh += esc(t); buf += t;
@@ -214,10 +221,9 @@ function renderBody(body, ctxId, opts){
       }
       if (seg.t === "kw"){
         /* AI 標記的字：在單字庫裡才畫線；不在（例如已經取消收藏）就不畫線，但點了還是看得到準備好的解釋 */
-        let k = resolveKw(seg.text, seg.ref, ctx.words);
-        let on = k >= 0 && tg.keys.has(wkey(ctx.words[k].en));
-        if (!on){ const m = matchTarget(seg.text, targets); if (m){ k = m.k; on = true; } }
-        inner += on ? '<span class="kw" data-k="' + k + '">' + sh + "</span>" : k >= 0 ? '<span class="kw off" data-k="' + k + '">' + sh + "</span>" : sh;
+        let k = resolveKw(seg.text, seg.ref, ctx.words), kind = k >= 0 ? tg.keys.get(wkey(ctx.words[k].en)) : "";
+        if (!kind){ const m = matchTarget(seg.text, targets); if (m){ k = m.k; kind = m.kind; } }
+        inner += kind ? '<span class="' + kwClass(kind) + '" data-k="' + k + '">' + sh + "</span>" : k >= 0 ? '<span class="kw off" data-k="' + k + '">' + sh + "</span>" : sh;
       } else if (seg.t === "pt"){
         inner += '<span class="pt" data-p="' + esc(seg.ref) + '">' + sh + "</span>";
       } else inner += sh;

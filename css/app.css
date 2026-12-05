@@ -445,7 +445,11 @@ main.flush{padding:0;gap:0;overflow:hidden}
 .bubble.me .w.picked{background:#fff;color:var(--primary)}
 .bubble.me .w:hover{background:rgba(255,255,255,.18)}
 .kw{background:linear-gradient(transparent 58%,color-mix(in srgb,var(--yellow) 75%,transparent) 58%);font-weight:700;cursor:pointer;padding:0 1px}
+.kw.wk{background:color-mix(in srgb,var(--green) 20%,transparent);border-radius:4px;padding:0 2px}
 .kw.off{background:none;font-weight:inherit;padding:0}
+.legend i.lg-wk{background:color-mix(in srgb,var(--green) 22%,transparent)}
+.legend i.lg-star{background:linear-gradient(transparent 45%,var(--yellow) 45%)}
+.legend i.lg-pt{background:color-mix(in srgb,var(--green) 13%,transparent);border-bottom:2.5px solid var(--green);border-radius:2px}
 .pt{border-bottom:2.5px solid var(--green);background:color-mix(in srgb,var(--green) 13%,transparent);border-radius:3px;padding:0 1px}
 .cursor::after{content:"▍";color:var(--primary-text);animation:blink 1s steps(2) infinite;margin-left:2px}
 @keyframes blink{50%{opacity:0}}

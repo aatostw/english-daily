@@ -36,7 +36,7 @@ function renderOnboarding(){
       '<section class="card onb"><h1>每天幾分鐘，讀一篇、唸一遍</h1>' +
       "</section>" +
       '<section class="card"><div class="label">先試試看：點任何一個字</div>' +
-        '<div class="legend small"><span><i style="background:var(--yellow)"></i>本週單字</span><span><i style="background:var(--green)"></i>本週句型</span></div>' +
+        '<div class="legend small"><span><i class="lg-wk"></i>本週單字</span><span><i class="lg-pt"></i>本週句型</span></div>' +
         '<div style="background:var(--paper);color:var(--paper-ink);border:1px solid var(--line);border-radius:14px;padding:16px">' +
           '<div class="reader-title" style="font-size:22px">' + esc(SAMPLE.title) + '</div><div class="muted small" style="margin:2px 0 12px">' + esc(SAMPLE.title_zh) + "</div>" +
           renderBody(SAMPLE.body, "sample", {words:SAMPLE.words, pats:SAMPLE.pats, own:true}) +

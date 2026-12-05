@@ -54,7 +54,7 @@ function newsReaderHTML(a){
   const mins = Math.max(1, Math.round(String(a.body).split(/\s+/).length / 110));
   let html = '<div class="meta"><span class="chip">每日新聞 · ' + esc(a.date.slice(5).replace("-", "/")) + '</span><span class="chip">' + esc(a.level || "") + '</span><span class="chip">約 ' + mins + ' 分鐘</span><span class="chip" id="rd-voice" hidden></span></div>';
   html += '<div class="reader-title">' + esc(a.title) + "</div>" + (a.title_zh ? '<div class="reader-title-zh">' + esc(a.title_zh) + "</div>" : "");
-  html += '<div class="legend"><span><i style="background:var(--yellow)"></i>新聞單字・單字庫</span><span>點任何一個字看解釋</span></div>';
+  html += '<div class="legend"><span><i class="lg-wk"></i>新聞・每週單字</span><span><i class="lg-star"></i>收藏</span><span>點任何一個字看解釋</span></div>';
   html += renderBody(a.body, "reader", {words:a.words || [], pats:{}, own:true});
   if ((a.words || []).length) html += '<section class="card"><div class="label">新聞單字</div><div>' + a.words.map(x =>
     '<button class="word-row" data-act="say" data-text="' + esc(x.en) + '"><span class="w-main"><span class="w-en">' + esc(x.en) + '</span><div class="w-zh">' + esc(x.zh) + "</div></span>" + ICON.speaker.replace("<svg", '<svg width="18" height="18"') + "</button>").join("") + "</div></section>";

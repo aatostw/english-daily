@@ -71,7 +71,7 @@ function drawReader(first){
   const L = LENGTHS[set().length] || LENGTHS.mid;
   let html = '<div class="meta"><span class="chip">第 ' + w.n + " 週 · " + DAY_NAMES[r.day] + '</span><span class="chip">' + genreLabel(r) + '</span><span class="chip">約 ' + L.min + ' 分鐘</span><span class="chip" id="rd-voice" hidden></span></div>';
   if (parsed && parsed.title) html += '<div class="reader-title">' + esc(parsed.title) + "</div>" + (parsed.title_zh ? '<div class="reader-title-zh">' + esc(parsed.title_zh) + "</div>" : "");
-  html += '<div class="legend"><span><i style="background:var(--yellow)"></i>每週單字・收藏</span><span><i style="background:var(--green)"></i>本週句型</span><span>點任何一個字看解釋</span></div>';
+  html += '<div class="legend"><span><i class="lg-wk"></i>每週單字</span><span><i class="lg-star"></i>收藏</span><span><i class="lg-pt"></i>本週句型</span><span>點任何一個字看解釋</span></div>';
   if (streaming){
     if (parsed.body) html += renderBody(parsed.body, "reader", {words:w.words.concat(r.extra || []), pats:weekPats(w), cursor:true});
     else html += '<div class="writing"><span class="spinner"></span>' + (r.raw ? "正在寫…" : "正在構思今天的文章，大約需要 20–60 秒…") + "</div>";
