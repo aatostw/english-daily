@@ -39,7 +39,7 @@ function renderOnboarding(){
         '<div class="legend small"><span><i style="background:var(--yellow)"></i>本週單字</span><span><i style="background:var(--green)"></i>本週句型</span></div>' +
         '<div style="background:var(--paper);color:var(--paper-ink);border:1px solid var(--line);border-radius:14px;padding:16px">' +
           '<div class="reader-title" style="font-size:22px">' + esc(SAMPLE.title) + '</div><div class="muted small" style="margin:2px 0 12px">' + esc(SAMPLE.title_zh) + "</div>" +
-          renderBody(SAMPLE.body, "sample", {words:SAMPLE.words, pats:SAMPLE.pats}) +
+          renderBody(SAMPLE.body, "sample", {words:SAMPLE.words, pats:SAMPLE.pats, own:true}) +
         "</div></section>";
   }
   if (o.step === 1){

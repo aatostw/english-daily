@@ -71,7 +71,7 @@ function drawReader(first){
   const L = LENGTHS[set().length] || LENGTHS.mid;
   let html = '<div class="meta"><span class="chip">第 ' + w.n + " 週 · " + DAY_NAMES[r.day] + '</span><span class="chip">' + genreLabel(r) + '</span><span class="chip">約 ' + L.min + ' 分鐘</span><span class="chip" id="rd-voice" hidden></span></div>';
   if (parsed && parsed.title) html += '<div class="reader-title">' + esc(parsed.title) + "</div>" + (parsed.title_zh ? '<div class="reader-title-zh">' + esc(parsed.title_zh) + "</div>" : "");
-  html += '<div class="legend"><span><i style="background:var(--yellow)"></i>本週單字</span><span><i style="background:var(--green)"></i>本週句型</span><span>點任何一個字看解釋</span></div>';
+  html += '<div class="legend"><span><i style="background:var(--yellow)"></i>每週單字・收藏</span><span><i style="background:var(--green)"></i>本週句型</span><span>點任何一個字看解釋</span></div>';
   if (streaming){
     if (parsed.body) html += renderBody(parsed.body, "reader", {words:w.words.concat(r.extra || []), pats:weekPats(w), cursor:true});
     else html += '<div class="writing"><span class="spinner"></span>' + (r.raw ? "正在寫…" : "正在構思今天的文章，大約需要 20–60 秒…") + "</div>";
@@ -91,6 +91,15 @@ function drawReader(first){
   if (TTS.total && TTS.pcOn() && r.state === "ready") TTS.showPrep();
   if (TTS.batchInfo && r.state === "ready") TTS.batchShow();
   if (streaming && atBottom && r.raw) body.scrollTop = body.scrollHeight;
+}
+/* 收藏或取消收藏後，只重畫打開中的文章內文（畫線跟著單字庫變），不動下面的練習區 */
+function refreshMarks(){
+  const r = S.reader, el = $('#rd-body .text[data-ctx="reader"]'); if (!r || !el || r.state !== "ready" || !r.art) return;
+  let html;
+  if (r.news) html = renderBody(r.art.body, "reader", {words:r.art.words || [], pats:{}, own:true});
+  else { const w = S.weeks[r.week]; if (!w) return; html = renderBody(r.art.body, "reader", {words:w.words.concat(r.art.extraWords || []), pats:weekPats(w)}); }
+  const box = document.createElement("div"); box.innerHTML = html;
+  el.replaceWith(box.firstElementChild);
 }
 function practiceHTML(a, w){
   const P = weekPats(w), p = P[a.practice_pattern] || P.A;

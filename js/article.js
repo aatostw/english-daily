@@ -135,20 +135,41 @@ function wordForm(t, b){
     if ((t === b + e && !(b.endsWith("e") && e[0] === "e")) || t === stem + e) return true;   /* care → cared，不會變成 career */
     if (dbl && t === dbl + e && /^(ed|ing|er|est)$/.test(e)) return true;
   }
+  if (/(?:[^f]f|fe)$/.test(b) && t === b.replace(/fe?$/, "ves")) return true;   /* shelf → shelves、knife → knives */
   return !!y && ["ies", "ied", "ier", "iest", "ily"].some(e => t === y + e);
 }
-/* 文章裡要畫線的字：這篇的單字（AI 漏標的也補上）＋收藏的字（打星號的）。收藏的字接在 ctx.words 後面，點了就看得到解釋 */
-function markTargets(ctx){
+const wkey = en => (String(en || "").toLowerCase().replace(/’/g, "'").match(/[a-z][a-z'-]*/g) || []).join(" ");
+/* 單字庫：［收藏］頁的「每週單字」（每一週的）＋「我的收藏」。文章畫黃線的字只看這份，
+   所以收藏、取消收藏、新的一週，舊文章重畫時都會跟著變。 */
+function wordLibrary(){
   const out = [], seen = new Set();
-  const toks = en => (String(en || "").toLowerCase().replace(/’/g, "'").match(/[a-z][a-z'-]*/g) || []);
-  const add = (t, k) => { const key = t.join(" "); if (!t.length || seen.has(key) || (t.length === 1 && t[0].length < 3)) return false; seen.add(key); out.push({t, k}); return true; };
-  ctx.words.forEach((w, i) => { if (w && w.en) add(toks(w.en), i); });
-  Object.values(S.bank || {}).forEach(x => {
-    if (!x || !x.en) return;
-    const t = toks(x.en); if (!t.length || seen.has(t.join(" "))) return;
-    add(t, ctx.words.length); ctx.words.push(Object.assign({}, x, {saved:true}));
-  });
-  return out.sort((a, b) => b.t.length - a.t.length);   /* 片語先比 */
+  const add = x => { const k = wkey(x && x.en); if (!k || seen.has(k)) return; seen.add(k); out.push(x); };
+  Object.values(S.weeks || {}).sort((a, b) => b.n - a.n).forEach(w => (w.words || []).forEach(add));
+  Object.values(S.bank || {}).forEach(add);
+  return out;
+}
+/* 要畫線的字（片語先比）＋ keys（判斷 AI 標記的字還要不要畫線）。單字庫裡、文章沒有的字接在 ctx.words 後面，點了就看得到解釋。
+   own：文章自己的單字也算（新聞單字、新手的範例文章） */
+function markTargets(ctx, own){
+  const list = [], keys = new Set();
+  const add = (x, k) => {
+    const key = wkey(x.en); if (!key || keys.has(key)) return;
+    if (k < 0){ k = ctx.words.findIndex(w => w && wkey(w.en) === key); if (k < 0){ k = ctx.words.length; ctx.words.push(Object.assign({}, x)); } }
+    keys.add(key);
+    const t = key.split(" ");
+    if (t.length > 1 || t[0].length >= 3) list.push({t, k});   /* go、do 這種太短的字只在 AI 有標記時畫線 */
+  };
+  if (own) ctx.words.slice().forEach((x, i) => { if (x && x.en) add(x, i); });
+  wordLibrary().forEach(x => add(x, -1));
+  list.sort((a, b) => b.t.length - a.t.length);
+  return {list, keys};
+}
+/* AI 標記的這幾個字本身是不是單字庫裡的字（含變化形）；是的話回傳那個字 */
+function matchTarget(text, list){
+  const parts = String(text).split(/([A-Za-z][A-Za-z'’-]*)/), m = findMarks(parts, list);
+  const pos = []; for (let i = 1; i < parts.length; i += 2) if (parts[i]) pos.push(i);
+  const hit = pos.length && m[pos[0]];
+  return hit && hit.end === pos[pos.length - 1] ? hit : null;
 }
 /* parts = text.split(單字)；回傳 {開始的位置: {end, k}}。片語中間只能隔空白 */
 function findMarks(parts, targets){
@@ -172,7 +193,7 @@ function findMarks(parts, targets){
 /* Returns HTML for the body; remembers sentences and paragraphs for taps and speech. */
 function renderBody(body, ctxId, opts){
   const ctx = S.ctx[ctxId] = {sentences:[], paras:[], words:(opts.words || []).slice(), pats:opts.pats || {}};
-  const targets = markTargets(ctx);
+  const tg = markTargets(ctx, opts.own), targets = tg.list;
   const paras = body.replace(/\r/g, "").trim().split(/\n\s*\n/).map(p => p.replace(/\n/g, " ").trim()).filter(Boolean);
   let si = 0, html = "";
   paras.forEach((p, pi) => {
@@ -192,8 +213,11 @@ function renderBody(body, ctxId, opts){
         }
       }
       if (seg.t === "kw"){
-        const k = resolveKw(seg.text, seg.ref, ctx.words);
-        inner += '<span class="kw" data-k="' + (k >= 0 ? k : "") + '">' + sh + "</span>";
+        /* AI 標記的字：在單字庫裡才畫線；不在（例如已經取消收藏）就不畫線，但點了還是看得到準備好的解釋 */
+        let k = resolveKw(seg.text, seg.ref, ctx.words);
+        let on = k >= 0 && tg.keys.has(wkey(ctx.words[k].en));
+        if (!on){ const m = matchTarget(seg.text, targets); if (m){ k = m.k; on = true; } }
+        inner += on ? '<span class="kw" data-k="' + k + '">' + sh + "</span>" : k >= 0 ? '<span class="kw off" data-k="' + k + '">' + sh + "</span>" : sh;
       } else if (seg.t === "pt"){
         inner += '<span class="pt" data-p="' + esc(seg.ref) + '">' + sh + "</span>";
       } else inner += sh;
