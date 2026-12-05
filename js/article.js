@@ -17,9 +17,12 @@ function parseRaw(text){
   }
   return {title:title.replace(/^TITLE_ZH:.*/, ""), title_zh, body, practice};
 }
-function cleanBraces(s){ return s.replace(/\{\{|\}\}|\(\(|\)\)|\*\*/g, "").replace(/\|\d+\b/g, ""); }
+function cleanBraces(s){ return s.replace(/\{\{|\}\}|\(\(|\)\)|\*\*/g, "").replace(/\|\d+\b/g, "").replace(/\*(?=[A-Za-z])|(?<=[A-Za-z])\*/g, ""); }
 function parseSegs(p){
   p = p.replace(/\*\*([^*|]+)\|(\d+)\*\*/g, "{{$1|$2}}").replace(/\[\[([^\]|]+)\|(\d+)\]\]/g, "{{$1|$2}}");
+  /* AI 偶爾沒照格式：{{word}}、**word**、*word*、[[word]] 也當成標記的字（沒有編號，靠字本身對回單字表） */
+  p = p.replace(/\{\{([^{}|]+)\}\}/g, "{{$1|}}").replace(/\*\*([A-Za-z][^*|{}()]{0,40}?)\*\*/g, "{{$1|}}").replace(/\[\[([A-Za-z][^\]|]{0,40}?)\]\]/g, "{{$1|}}")
+    .replace(/(^|[^*A-Za-z])\*([A-Za-z][A-Za-z'’ -]{0,40}?[A-Za-z]|[A-Za-z])\*(?![*A-Za-z])/g, "$1{{$2|}}");
   p = p.replace(/\{\{([^{}|]*)(?:\|[^{}]*)?$/, "$1").replace(/\(\(([^()|]*)(?:\|[^()]*)?$/, "$1");
   const re = /\{\{([^{}|]+)\|([^{}]*)\}\}|\(\(([^()|]+)\|([^()]*)\)\)/g;
   const out = []; let last = 0, m;
@@ -120,20 +123,67 @@ function resolveKw(text, ref, words){
   const i = words.findIndex(w => low.includes(w.en.toLowerCase().slice(0, Math.max(3, w.en.length - 2))));
   return i;
 }
+/* 單字的變化形：settle → settles / settled / settling；happy → happier；stop → stopped（不規則變化不算） */
+function wordForm(t, b){
+  t = t.toLowerCase().replace(/’/g, "'"); b = b.toLowerCase().replace(/’/g, "'");
+  if (t === b) return true;
+  if (b.length < 3) return false;
+  const stem = b.replace(/e$/, ""), y = /[^aeiou]y$/.test(b) ? b.slice(0, -1) : "", dbl = /[^aeiou][aeiou][^aeiouwxy]$/.test(b) ? b + b.slice(-1) : "";
+  for (const e of ["s", "es", "ed", "ing", "er", "ers", "est", "ly"]){
+    if ((t === b + e && !(b.endsWith("e") && e[0] === "e")) || t === stem + e) return true;   /* care → cared，不會變成 career */
+    if (dbl && t === dbl + e && /^(ed|ing|er|est)$/.test(e)) return true;
+  }
+  return !!y && ["ies", "ied", "ier", "iest", "ily"].some(e => t === y + e);
+}
+/* 文章裡要畫線的字：這篇的單字（AI 漏標的也補上）＋收藏的字（打星號的）。收藏的字接在 ctx.words 後面，點了就看得到解釋 */
+function markTargets(ctx){
+  const out = [], seen = new Set();
+  const toks = en => (String(en || "").toLowerCase().replace(/’/g, "'").match(/[a-z][a-z'-]*/g) || []);
+  const add = (t, k) => { const key = t.join(" "); if (!t.length || seen.has(key) || (t.length === 1 && t[0].length < 3)) return false; seen.add(key); out.push({t, k}); return true; };
+  ctx.words.forEach((w, i) => { if (w && w.en) add(toks(w.en), i); });
+  Object.values(S.bank || {}).forEach(x => {
+    if (!x || !x.en) return;
+    const t = toks(x.en); if (!t.length || seen.has(t.join(" "))) return;
+    add(t, ctx.words.length); ctx.words.push(Object.assign({}, x, {saved:true}));
+  });
+  return out.sort((a, b) => b.t.length - a.t.length);   /* 片語先比 */
+}
+/* parts = text.split(單字)；回傳 {開始的位置: {end, k}}。片語中間只能隔空白 */
+function findMarks(parts, targets){
+  const pos = []; for (let i = 1; i < parts.length; i += 2) if (parts[i]) pos.push(i);
+  const marks = {};
+  for (let p = 0; p < pos.length;){
+    let hit = null;
+    for (const tg of targets){
+      if (p + tg.t.length > pos.length) continue;
+      let ok = true;
+      for (let j = 0; j < tg.t.length && ok; j++){
+        if (j && !/^\s+$/.test(parts[pos[p + j] - 1])) ok = false;
+        else if (!wordForm(parts[pos[p + j]], tg.t[j])) ok = false;
+      }
+      if (ok){ hit = tg; break; }
+    }
+    if (hit){ marks[pos[p]] = {end:pos[p + hit.t.length - 1], k:hit.k}; p += hit.t.length; } else p++;
+  }
+  return marks;
+}
 /* Returns HTML for the body; remembers sentences and paragraphs for taps and speech. */
 function renderBody(body, ctxId, opts){
-  const ctx = S.ctx[ctxId] = {sentences:[], paras:[], words:opts.words || [], pats:opts.pats || {}};
+  const ctx = S.ctx[ctxId] = {sentences:[], paras:[], words:(opts.words || []).slice(), pats:opts.pats || {}};
+  const targets = markTargets(ctx);
   const paras = body.replace(/\r/g, "").trim().split(/\n\s*\n/).map(p => p.replace(/\n/g, " ").trim()).filter(Boolean);
   let si = 0, html = "";
   paras.forEach((p, pi) => {
     ctx.paras[pi] = stripMarkup(p);
     let buf = "", inner = "";
     for (const seg of parseSegs(p)){
-      let sh = "";
+      let sh = "", open = null;
       const parts = seg.text.split(/([A-Za-z][A-Za-z'’-]*)/);
+      const marks = seg.t === "plain" ? findMarks(parts, targets) : {};
       for (let i = 0; i < parts.length; i++){
         const t = parts[i]; if (!t) continue;
-        if (i % 2 === 1){ sh += '<span class="w" data-s="' + si + '">' + esc(t) + "</span>"; buf += t; }
+        if (marks[i]){ open = marks[i]; sh += '<span class="kw" data-k="' + open.k + '">'; }
+        if (i % 2 === 1){ sh += '<span class="w" data-s="' + si + '">' + esc(t) + "</span>"; buf += t; if (open && open.end === i){ sh += "</span>"; open = null; } }
         else {
           sh += esc(t); buf += t;
           if (/[.!?…]["”’)\]]*(\s|$)/.test(t) && buf.trim()){ ctx.sentences[si] = buf.trim(); si++; buf = ""; }

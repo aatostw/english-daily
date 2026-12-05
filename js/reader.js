@@ -161,27 +161,53 @@ function phrasePrompt(text, sentence){
     '{"zh":"<natural translation of the selected text>","in_context_zh":"<what it means here and any key grammar or phrase worth noticing, 1-2 short sentences>","example_en":"<a new simple sentence using the key phrase>","example_zh":"<its translation>"}'
   ].join("\n");
 }
-/* Selecting a passage (long-press / drag) opens an explanation of it. */
-let selTimer = null, ptrDown = false;
-function scheduleSel(){ clearTimeout(selTimer); selTimer = setTimeout(checkSelection, 700); }
-document.addEventListener("pointerdown", () => { ptrDown = true; }, true);
-["pointerup","touchend","pointercancel"].forEach(ev => document.addEventListener(ev, () => { ptrDown = false; scheduleSel(); }, true));
-document.addEventListener("selectionchange", scheduleSel);
-function checkSelection(){
-  if (ptrDown) return;
+/* Selecting a passage (long-press / drag): a round 解釋 button shows up at the bottom, its ring fills in SEL_WAIT,
+   then the explanation opens. Tap the button to open it right away; change the selection and the ring starts over;
+   tap anywhere else (the selection goes away) and the button goes away too. */
+const SEL_WAIT = 1800;
+let selSettle = null, selOpen = null, ptrDown = false, selInfo = null;
+function readSelection(){
   const sel = window.getSelection && window.getSelection();
-  if (!sel || sel.isCollapsed) return;
+  if (!sel || sel.isCollapsed) return null;
   const text = sel.toString().replace(/\s+/g, " ").trim();
-  if (text.length < 2 || text.length > 300 || !/[A-Za-z]/.test(text)) return;
+  if (text.length < 2 || text.length > 300 || !/[A-Za-z]/.test(text)) return null;
   const n = sel.anchorNode, el = n && (n.nodeType === 1 ? n : n.parentElement);
-  if (!el || el.closest("#sheet") || !el.closest("[data-ctx], .fix, .ex-box, .sent-box, .reader-title")) return;
-  if (S.sheet && S.sheet.selText === text) return;
+  if (!el || el.closest("#sheet") || !el.closest("[data-ctx], .fix, .ex-box, .sent-box, .reader-title")) return null;
+  if (S.sheet && S.sheet.selText === text) return null;
   const ctxEl = el.closest("[data-ctx]"), ctx = ctxEl && S.ctx[ctxEl.dataset.ctx];
   const wEl = el.closest(".w") || (ctxEl && ctxEl.querySelector(".w"));
   const sentence = (ctx && wEl && ctx.sentences[Number(wEl.dataset.s)]) || (el.closest(".fix, .ex-box, .sent-box, .para, .reader-title") || el).textContent.trim().slice(0, 400);
-  const phrase = /\s/.test(text);
-  openSheet({state:"loading", phrase, selText:text, sentence, pat:null, data:{word:text.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, ""), lemma:""}});
+  return {text, sentence, phrase:/\s/.test(text)};
 }
+function selChip(on){
+  const c = $("#selchip"); if (!c) return;
+  c.classList.remove("run");
+  if (!on){ c.hidden = true; return; }
+  c.style.setProperty("--sel-wait", SEL_WAIT + "ms");
+  c.hidden = false; void c.offsetWidth; c.classList.add("run");
+}
+function scheduleSel(){ clearTimeout(selSettle); selSettle = setTimeout(settleSel, 300); }
+function settleSel(){
+  if (ptrDown) return;
+  const info = readSelection();
+  if (!info){ clearTimeout(selOpen); selInfo = null; selChip(false); return; }
+  if (selInfo && selInfo.text === info.text) return;   /* the ring is still filling */
+  selInfo = info; selChip(true);
+  clearTimeout(selOpen); selOpen = setTimeout(openSel, SEL_WAIT);
+}
+function openSel(){
+  clearTimeout(selOpen);
+  const info = selInfo; selInfo = null; selChip(false);
+  if (!info || (S.sheet && S.sheet.selText === info.text)) return;
+  openSheet({state:"loading", phrase:info.phrase, selText:info.text, sentence:info.sentence, pat:null, data:{word:info.text.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, ""), lemma:""}});
+}
+document.addEventListener("pointerdown", e => {
+  if (e.target.closest && e.target.closest("#selchip")){ e.preventDefault(); openSel(); return; }
+  ptrDown = true;
+  if (selInfo){ clearTimeout(selOpen); selInfo = null; $("#selchip").classList.remove("run"); }   /* adjusting: wait until the finger lifts */
+}, true);
+["pointerup","touchend","pointercancel"].forEach(ev => document.addEventListener(ev, () => { ptrDown = false; scheduleSel(); }, true));
+document.addEventListener("selectionchange", scheduleSel);
 /* ---------- 跟讀評分：錄你唸的句子，送到電腦的 Whisper 聽寫並評分 ---------- */
 const MIC_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3.5M8.5 20.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const REC = {mr:null, stream:null, chunks:[], timer:null, url:""};

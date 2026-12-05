@@ -911,3 +911,17 @@ mark.lp-w{background:color-mix(in srgb,var(--yellow) 45%,transparent);color:inhe
 .ask-in .input{flex:1;min-width:0;resize:none;min-height:44px;max-height:120px;font:inherit;line-height:1.5}
 .ask-send{width:44px;height:44px;border-radius:50%;border:0;background:var(--primary);color:#fff;display:grid;place-items:center;flex:none}
 .ask-send[disabled]{opacity:.5}
+
+/* 選取文字後的［解釋］：圈圈填滿就自動打開，也可以直接按 */
+.selchip{position:absolute;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:45;display:flex;align-items:center;gap:10px;padding:6px 18px 6px 6px;border:0;border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;font-weight:800;box-shadow:0 8px 24px rgba(20,35,50,.22),0 0 0 1px var(--line);cursor:pointer;animation:selIn .18s ease-out;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.selchip[hidden]{display:none}
+.selchip:active{transform:translateX(-50%) scale(.96)}
+.selchip-ic{position:relative;width:44px;height:44px;border-radius:50%;background:var(--primary);color:#fff;display:grid;place-items:center;flex:none}
+.selchip-g{width:28px;height:28px}
+.selchip-ring{position:absolute;inset:-3px;width:50px;height:50px;transform:rotate(-90deg)}
+.selchip-ring circle{fill:none;stroke-width:3.5}
+.selchip-ring .bg{stroke:transparent}
+.selchip-ring .fg{stroke:var(--yellow);stroke-linecap:round;stroke-dasharray:132;stroke-dashoffset:132}
+.selchip.run .selchip-ring .fg{animation:selRing var(--sel-wait,1800ms) linear forwards}
+@keyframes selRing{to{stroke-dashoffset:0}}
+@keyframes selIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
