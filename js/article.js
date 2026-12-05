@@ -17,9 +17,11 @@ function parseRaw(text){
   }
   return {title:title.replace(/^TITLE_ZH:.*/, ""), title_zh, body, practice};
 }
-function cleanBraces(s){ return s.replace(/\{\{|\}\}|\(\(|\)\)|\*\*/g, "").replace(/\|\d+\b/g, "").replace(/\*(?=[A-Za-z])|(?<=[A-Za-z])\*/g, ""); }
+function cleanBraces(s){ return s.replace(/\{\{|\}\}|\(\(|\)\)|\[\[|\]\]|\*\*/g, "").replace(/\|(?:\d+|[A-Z]\d?)\b/g, "").replace(/\*(?=[A-Za-z])|(?<=[A-Za-z])\*/g, ""); }
 function parseSegs(p){
   p = p.replace(/\*\*([^*|]+)\|(\d+)\*\*/g, "{{$1|$2}}").replace(/\[\[([^\]|]+)\|(\d+)\]\]/g, "{{$1|$2}}");
+  /* 句型的編號是字母（A、B、R1）：AI 偶爾用錯括號寫成 [[…|B]]、**…|B**、{{…|B}}，都當成句型 */
+  p = p.replace(/\[\[([^\]|]+)\|([A-Z]\d?)\]\]/g, "(($1|$2))").replace(/\*\*([^*|]+)\|([A-Z]\d?)\*\*/g, "(($1|$2))").replace(/\{\{([^{}|]+)\|([A-Z]\d?)\}\}/g, "(($1|$2))");
   /* AI 偶爾沒照格式：{{word}}、**word**、*word*、[[word]] 也當成標記的字（沒有編號，靠字本身對回單字表） */
   p = p.replace(/\{\{([^{}|]+)\}\}/g, "{{$1|}}").replace(/\*\*([A-Za-z][^*|{}()]{0,40}?)\*\*/g, "{{$1|}}").replace(/\[\[([A-Za-z][^\]|]{0,40}?)\]\]/g, "{{$1|}}")
     .replace(/(^|[^*A-Za-z])\*([A-Za-z][A-Za-z'’ -]{0,40}?[A-Za-z]|[A-Za-z])\*(?![*A-Za-z])/g, "$1{{$2|}}");

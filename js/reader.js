@@ -199,6 +199,7 @@ function openSel(){
   clearTimeout(selOpen);
   const info = selInfo; selInfo = null; selChip(false);
   if (!info || (S.sheet && S.sheet.selText === info.text)) return;
+  try { window.getSelection().removeAllRanges(); } catch (e) {}   /* 收起選取的反白、把手和複製選單，解釋卡才看得清楚 */
   openSheet({state:"loading", phrase:info.phrase, selText:info.text, sentence:info.sentence, pat:null, data:{word:info.text.replace(/^[^A-Za-z]+|[^A-Za-z]+$/g, ""), lemma:""}});
 }
 document.addEventListener("pointerdown", e => {
