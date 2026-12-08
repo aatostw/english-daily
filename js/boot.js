@@ -16,6 +16,8 @@ async function loadAll(){
   S.arts = {}; arts.forEach(a => { delete a._id; S.arts[artId(a)] = a; });
   S.convs = {}; convs.forEach(c => { delete c._id; S.convs[c.week] = c; });
   S.bank = {}; words.forEach(x => { const id = x._id.replace(/^word-/, ""); delete x._id; S.bank[id] = x; });
+  /* 已學會：取消收藏的字收在這裡（learned-<id>） */
+  S.learned = {}; (await Store.list("learned")).forEach(x => { const id = x._id.replace(/^learned-/, ""); delete x._id; S.learned[id] = x; });
   S.pods = {}; (await Store.list("pod")).forEach(x => { const id = x._id; delete x._id; S.pods[id] = x; });
   /* 寫稿寫到一半就關掉 App 的集數：稿子沒存到，標成失敗 */
   Object.values(S.pods).forEach(x => { if (x.state === "write"){ x.state = "error"; x.err = "上次寫稿時 App 被關掉了，請刪掉再做一集。"; } });

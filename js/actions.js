@@ -246,7 +246,15 @@ const ACT = {
   "talk-start": () => startTalk(),
   "talk-send": () => sendTalk(),
   "talk-end": () => endTalk(),
-  "word-filter": el => { S.wordFilter = el.dataset.f; render(); },
+  "word-filter": el => { S.wordFilter = el.dataset.f; S.learnedEdit = false; render(); },
+  "learned-edit": () => { S.learnedEdit = !S.learnedEdit; render(); },
+  "learned-word": el => { const x = S.learned[el.dataset.id]; if (x) openSheet({state:"ready", sentence:x.sentence || "", pat:null, data:Object.assign({word:x.en, lemma:x.en}, x)}); },
+  "learned-del": el => {
+    const id = el.dataset.id, x = S.learned[id]; if (!x) return;
+    delete S.learned[id]; Store.del("learned-" + id).catch(() => {});
+    if (!Object.keys(S.learned).length) S.learnedEdit = false;
+    toast("已移除 " + (x.en || "")); render();
+  },
   "setting": el => { const st = set(); st[el.dataset.key] = el.dataset.val; saveProfile(); render(); },
   "key-eye": el => { const i = document.getElementById(el.dataset.for); if (i) i.type = i.type === "password" ? "text" : "password"; },
   "dd-toggle": el => { S.dd = S.dd === el.dataset.dd ? null : el.dataset.dd; render(); },

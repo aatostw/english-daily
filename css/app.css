@@ -930,3 +930,9 @@ mark.lp-w{background:color-mix(in srgb,var(--yellow) 45%,transparent);color:inhe
 .selchip.run .selchip-ring .fg{animation:selRing var(--sel-wait,1800ms) linear forwards}
 @keyframes selRing{to{stroke-dashoffset:0}}
 @keyframes selIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* ［收藏］→ 已學會 */
+.learned-head{align-items:center;margin-bottom:4px}
+.learned-row{cursor:default}
+.del-btn{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.listen-btn{white-space:nowrap;flex:none}
