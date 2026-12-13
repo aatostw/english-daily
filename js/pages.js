@@ -343,7 +343,7 @@ function awPreviewHTML(){
   const a = S.addWord || {};
   if (!a.q || a.state === "idle" || !a.state) return "";
   if (a.state === "loading") return '<div class="aw-box muted"><span class="spinner"></span> 查詢中…</div>';
-  if (a.state === "error") return '<div class="err">' + esc(a.err || "查不到，換個寫法再試試。") + "</div>";
+  if (a.state === "error") return '<div class="err">' + esc(a.err || "查不到，換個寫法再試試。") + '</div><button class="btn soft sm" data-act="aw-retry" style="margin-top:8px">重試</button>';
   const items = a.items || [], x = items[a.pick || 0]; if (!x) return "";
   const on = !!S.bank[slug(x.en)];
   return '<div class="aw-box">' +
@@ -353,6 +353,25 @@ function awPreviewHTML(){
     '<div class="aw-zh">' + esc(x.zh || "") + "</div>" + (x.note_zh ? '<div class="small muted">' + esc(x.note_zh) + "</div>" : "") +
     (x.example_en ? '<div class="aw-ex"><div>' + esc(x.example_en) + ' <button class="icon-btn sm" data-act="say" data-text="' + esc(x.example_en) + '" aria-label="朗讀例句">' + ICON.speaker + '</button></div><div class="small muted">' + esc(x.example_zh || "") + "</div></div>" : "") +
     "</div>";
+}
+/* AI 的回覆不一定照格式：items／words／直接一個陣列／只有一個字，欄位名稱也可能不同，都接受 */
+function awItems(r){
+  let list = Array.isArray(r) ? r : r && typeof r === "object" ? (r.items || r.words || r.results || r.candidates || r.data || r.entries) : null;
+  if (!list && r && typeof r === "object") list = [r];
+  if (list && !Array.isArray(list)) list = typeof list === "object" ? [list] : [];
+  const pick = (x, ks) => { for (const k of ks){ const v = x[k]; if (v != null && typeof v !== "object" && String(v).trim()) return String(v).trim(); } return ""; };
+  return (list || []).filter(x => x && typeof x === "object").map(x => {
+    const ex = x.example && typeof x.example === "object" ? x.example : {};
+    return {
+      en:pick(x, ["en", "word", "lemma", "english", "term", "headword", "phrase"]),
+      ipa:pick(x, ["ipa", "phonetic", "pronunciation", "kk"]),
+      pos:pick(x, ["pos", "part_of_speech", "partOfSpeech", "type"]),
+      zh:pick(x, ["zh", "meaning", "meaning_zh", "zh_tw", "zh_TW", "chinese", "translation", "definition_zh", "definition"]),
+      note_zh:pick(x, ["note_zh", "note", "usage_zh", "usage", "in_context_zh"]),
+      example_en:pick(x, ["example_en", "example", "sentence", "example_sentence"]) || pick(ex, ["en", "sentence"]),
+      example_zh:pick(x, ["example_zh", "example_translation", "sentence_zh"]) || pick(ex, ["zh", "translation"])
+    };
+  }).filter(x => x.en && x.zh && /[A-Za-z]/.test(x.en)).slice(0, 3);
 }
 const AW_CACHE = new Map();
 let awTimer = 0, awSeq = 0;
@@ -370,10 +389,15 @@ async function awLookup(q){
   if (AW_CACHE.has(key)){ a.state = "ready"; a.items = AW_CACHE.get(key); draw(); return; }
   a.state = "loading"; draw();
   try {
-    const r = await aiJson("lookup", addWordPrompt(q.trim()), {cache:{gcTime:86400000}});
-    const items = ((r && r.items) || []).filter(x => x && x.en && x.zh).slice(0, 3).map(x => {
-      const o = {}; ["en","ipa","pos","zh","note_zh","example_en","example_zh"].forEach(k => { o[k] = String(x[k] || "").trim(); }); return o;
-    });
+    /* 看不懂就再問一次；最後一次看不懂的原文留在 localStorage「eel1:aifail」方便查 */
+    let items = [];
+    for (let t = 0; t < 2 && !items.length; t++){
+      const prompt = addWordPrompt(q.trim()) + (t ? '\nYour last reply could not be read. Reply with exactly {"items":[...]} and nothing else.' : "");
+      const res = await callAI("addword", prompt, {json:true});
+      try { items = awItems(parseLoose(res.text)); } catch (e) {}
+      if (!items.length) try { localStorage.setItem(LS + "aifail", JSON.stringify({at:new Date().toISOString(), task:"addword", model:taskCfg("addword").model, q, text:String(res.text).slice(0, 4000)})); } catch (e) {}
+      if (seq !== awSeq || S.addWord !== a) return;
+    }
     if (seq !== awSeq || S.addWord !== a) return;
     if (!items.length) throw {code:"invalid_json"};
     AW_CACHE.set(key, items); a.state = "ready"; a.items = items; a.pick = 0;

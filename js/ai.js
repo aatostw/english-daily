@@ -28,7 +28,7 @@ function provReady(p){ if (p === "server") return Cloud.on(); return !!PROVIDERS
 const MODEL_LISTS = (() => { try { return JSON.parse(localStorage.getItem(LS + "models") || "{}") || {}; } catch (e) { return {}; } })();
 
 /* the town's resident requests (發放) need a careful JSON writer: Flash Lite often breaks the format there */
-const TASK_MODELS = {city:"gemini-3.6-flash"};
+const TASK_MODELS = {city:"gemini-3.6-flash", addword:"gemini-3.6-flash"};   /* 要照指定格式產生內容的：Flash Lite 常常不照格式 */
 function taskCfg(task){
   const a = aiState(), p = PROVIDERS[a.provider] ? a.provider : "gemini", P = PROVIDERS[p];
   let model = a.model || P.defaults.write || "";

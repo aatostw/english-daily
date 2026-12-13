@@ -248,6 +248,7 @@ const ACT = {
   "talk-end": () => endTalk(),
   "word-filter": el => { S.wordFilter = el.dataset.f; S.learnedEdit = false; render(); },
   "star-focus": () => { set().starFocus = !set().starFocus; saveProfile(); toast(set().starFocus ? "之後的每日文章會以收藏的字為重點" : "每日文章改回以本週單字為重點"); render(); },
+  "aw-retry": () => { const a = S.addWord; if (a && a.q){ AW_CACHE.delete(a.q.trim().toLowerCase()); awLookup(a.q); } },
   "aw-pick": el => { const a = S.addWord; if (!a) return; a.pick = Number(el.dataset.i) || 0; const p = $("#aw-preview"); if (p) p.innerHTML = awPreviewHTML(); },
   "aw-star": () => {
     const a = S.addWord, x = a && a.items && a.items[a.pick || 0]; if (!x) return;
