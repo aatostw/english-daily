@@ -43,10 +43,18 @@ function articleSpark(genre){
   if (genre !== "know" && genre !== "tips") out.unshift("Main character: " + pickOne(SPARK.who) + ", named " + pickOne(SPARK.name) + ".", "Setting: " + pickOne(SPARK.where) + ".");
   return out.join(" ");
 }
+/* 以收藏單字為每日重點：設定打開、而且收藏至少 3 個才算 */
+function starFocusOn(){ return !!set().starFocus && Object.values(S.bank).filter(x => x && x.en).length >= 3; }
 function pickSaved(){
   const all = Object.values(S.bank).filter(x => x && x.en);
   for (let i = all.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
-  return all.slice(0, 5).map(x => ({en:x.en, pos:x.pos || "", ipa:x.ipa || "", zh:x.zh || "", note_zh:x.note_zh || "", example_en:x.example_en || "", example_zh:x.example_zh || "", saved:true}));
+  /* 重點模式：最近幾篇已經練過的字往後排，每天輪到不同的收藏字 */
+  if (starFocusOn()){
+    const used = {}; Object.values(S.arts).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 6)
+      .forEach((a, n) => (a.extraWords || []).forEach(x => { const k = slug(x.en); if (used[k] == null) used[k] = n; }));
+    all.sort((a, b) => (used[slug(b.en)] ?? 99) - (used[slug(a.en)] ?? 99));
+  }
+  return all.slice(0, starFocusOn() ? 6 : 5).map(x => ({en:x.en, pos:x.pos || "", ipa:x.ipa || "", zh:x.zh || "", note_zh:x.note_zh || "", example_en:x.example_en || "", example_zh:x.example_zh || "", saved:true}));
 }
 function articlePrompt(w, d, k, genre, extra, topic){
   const plan = DAY_PLAN[d], L = LENGTHS[set().length] || LENGTHS.mid;
@@ -63,6 +71,7 @@ function articlePrompt(w, d, k, genre, extra, topic){
     .sort((a, b) => (b.week - a.week) || (b.day - a.day) || (b.k - a.k)).slice(0, 14).map(a => a.title);
   const fp = P[plan.focus];
   const many = plan.words.length > 3;
+  const focus = !!(extra && extra.length >= 3 && extra.focus);
   const easy = tierIdx() <= 1;
   return [
     "You write daily reading pieces for " + learnerNoun() + " who is learning English. Write like a good graded-reader author: simple, clear sentences with rhythm, but vivid and specific — real names, places, objects, sounds, small actions. Let the voice fit the genre (a mystery feels different from a review or a text chat). One clear idea per piece. No cliches like \"in today's fast-paced world\", no generic moral lessons, no motivational-poster lines.",
@@ -83,9 +92,17 @@ function articlePrompt(w, d, k, genre, extra, topic){
     "",
     "Patterns may appear with any subject and form that fits the sentence (\"I want to\" can be \"You want to\", \"She wants to\"). Use them where they sound natural; never force one into a sentence that does not need it.",
     "",
-    'Target words (use each one ' + (many ? "at least once, twice where it fits naturally" : "at least twice") + '; inflected forms are fine, e.g. "settle in" -> "settled in"):',
-    words,
-    (extra && extra.length ? "\nSaved words the learner is reviewing (use the ones that fit naturally, at least " + Math.min(3, extra.length) + " of them, same markup with these numbers):\n" + extra.map((x, i) => (6 + i) + ": " + x.en + " (" + x.zh + ")").join("\n") : ""),
+    ...(focus ? [
+      /* 以收藏單字為每日重點：收藏的字當主角，這週的單字當配角 */
+      'Target words — the learner\'s own saved words, today\'s focus (use EVERY one of them at least twice; inflected forms are fine, e.g. "settle in" -> "settled in"):',
+      extra.map((x, i) => (6 + i) + ": " + x.en + " (" + x.zh + ")").join("\n"),
+      "\nThis week's words (secondary: use at least 2 of them where they fit naturally, same markup with these numbers):",
+      words
+    ] : [
+      'Target words (use each one ' + (many ? "at least once, twice where it fits naturally" : "at least twice") + '; inflected forms are fine, e.g. "settle in" -> "settled in"):',
+      words,
+      (extra && extra.length ? "\nSaved words the learner is reviewing (use the ones that fit naturally, at least " + Math.min(3, extra.length) + " of them, same markup with these numbers):\n" + extra.map((x, i) => (6 + i) + ": " + x.en + " (" + x.zh + ")").join("\n") : "")
+    ]),
     "",
     "Markup rules (the app reads them):",
     "- Every use of a target word: {{the words as they appear|number}}  e.g. {{settled in|4}}. The markup REPLACES the word; never write the word and then the markup. WRONG: \"the lobby {{lobby|0}}\". RIGHT: \"the {{lobby|0}}\".",
@@ -99,6 +116,16 @@ function articlePrompt(w, d, k, genre, extra, topic){
     "BODY:",
     "<the piece; paragraphs of 1-4 sentences separated by one blank line>",
     "PRACTICE: <one short task in Traditional Chinese (Taiwan) asking the reader to write ONE English sentence about their own life using pattern " + plan.focus + ": " + fp.en + ">"
+  ].join("\n");
+}
+/* ［收藏］頁自己新增單字：輸入英文（可能拼錯）或中文 */
+function addWordPrompt(q){
+  return [
+    "An English learner in Taiwan wants to add a word to their own word list. They typed:",
+    '"' + q + '"',
+    "If it is English (maybe misspelled or inflected), give that word or phrase in dictionary form (fix the spelling). If it is Chinese, give up to 3 common English words or phrases for it, the most common first, each with a clearly different use.",
+    "Reply with only JSON. All Chinese in Traditional Chinese (Taiwan). Keep it simple for a learner.",
+    '{"items":[{"en":"<dictionary form>","ipa":"<American IPA with slashes>","pos":"<名詞/動詞/形容詞/副詞/片語…>","zh":"<common meanings, short>","note_zh":"<when or how to use it, one short line>","example_en":"<a simple everyday example sentence>","example_zh":"<its translation>"}]}'
   ].join("\n");
 }
 function lookupPrompt(word, sentence){

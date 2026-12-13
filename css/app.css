@@ -936,3 +936,16 @@ mark.lp-w{background:color-mix(in srgb,var(--yellow) 45%,transparent);color:inhe
 .learned-row{cursor:default}
 .del-btn{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
 .listen-btn{white-space:nowrap;flex:none}
+
+/* ［我的收藏］新增單字 */
+.aw-in .input{width:100%}
+.aw-box{margin-top:12px;padding:14px;border-radius:14px;background:var(--field);display:flex;flex-direction:column;gap:6px}
+.aw-en{font-family:var(--font-en,inherit);font-size:20px;font-weight:700;overflow-wrap:anywhere}
+.aw-zh{font-weight:600}
+.aw-ex{margin-top:4px;padding-top:8px;border-top:1px solid var(--line)}
+.aw-ex .icon-btn.sm{width:28px;height:28px;vertical-align:middle;background:transparent}
+.aw-alts{display:flex;gap:6px;flex-wrap:wrap}
+.aw-alts .chip-btn[aria-pressed="true"]{background:var(--primary);color:#fff;border-color:var(--primary)}
+.aw-star{color:var(--muted)}
+.aw-star.on{color:#E8A317}
+.aw-en .w-ipa{font-size:15px;font-weight:400;color:var(--muted)}

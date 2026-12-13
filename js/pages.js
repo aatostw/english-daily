@@ -334,6 +334,57 @@ function dockHTML(){
 }
 
 /* ---------- words ---------- */
+/* ［我的收藏］自己加單字：打英文或中文，停一下就自動預覽，確定了再按星號收藏 */
+function addWordHTML(){
+  const a = S.addWord || {};
+  return '<section class="card aw"><div class="label">新增單字</div><div class="aw-in"><input class="input" id="aw-input" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="輸入英文或中文，例如 harbor、港口" aria-label="輸入英文或中文" value="' + esc(a.q || "") + '"></div><div id="aw-preview">' + awPreviewHTML() + "</div></section>";
+}
+function awPreviewHTML(){
+  const a = S.addWord || {};
+  if (!a.q || a.state === "idle" || !a.state) return "";
+  if (a.state === "loading") return '<div class="aw-box muted"><span class="spinner"></span> 查詢中…</div>';
+  if (a.state === "error") return '<div class="err">' + esc(a.err || "查不到，換個寫法再試試。") + "</div>";
+  const items = a.items || [], x = items[a.pick || 0]; if (!x) return "";
+  const on = !!S.bank[slug(x.en)];
+  return '<div class="aw-box">' +
+    (items.length > 1 ? '<div class="aw-alts">' + items.map((y, i) => '<button class="chip-btn" data-act="aw-pick" data-i="' + i + '" aria-pressed="' + (i === (a.pick || 0)) + '">' + esc(y.en) + "</button>").join("") + "</div>" : "") +
+    '<div class="row between" style="align-items:flex-start;gap:10px"><div style="min-width:0"><div class="aw-en">' + esc(x.en) + ' <span class="w-ipa">' + esc(x.ipa || "") + '</span></div><div class="small muted">' + esc(x.pos || "") + "</div></div>" +
+    '<div class="row" style="gap:8px;flex:none"><button class="icon-btn" data-act="say" data-text="' + esc(x.en) + '" aria-label="朗讀">' + ICON.speaker + '</button><button class="icon-btn aw-star' + (on ? " on" : "") + '" data-act="aw-star" aria-pressed="' + on + '" aria-label="' + (on ? "已收藏，再按一次取消" : "收藏") + '">' + (on ? ICON.starOn : ICON.star) + "</button></div></div>" +
+    '<div class="aw-zh">' + esc(x.zh || "") + "</div>" + (x.note_zh ? '<div class="small muted">' + esc(x.note_zh) + "</div>" : "") +
+    (x.example_en ? '<div class="aw-ex"><div>' + esc(x.example_en) + ' <button class="icon-btn sm" data-act="say" data-text="' + esc(x.example_en) + '" aria-label="朗讀例句">' + ICON.speaker + '</button></div><div class="small muted">' + esc(x.example_zh || "") + "</div></div>" : "") +
+    "</div>";
+}
+const AW_CACHE = new Map();
+let awTimer = 0, awSeq = 0;
+function awSoon(q){
+  S.addWord = Object.assign(S.addWord || {}, {q, state:q ? "wait" : "idle", items:[], pick:0});
+  clearTimeout(awTimer);
+  const p = $("#aw-preview"); if (p && !q) p.innerHTML = "";
+  const ok = /[\u4e00-\u9fff]/.test(q) || q.replace(/[^A-Za-z]/g, "").length >= 2;
+  if (q && ok) awTimer = setTimeout(() => awLookup(q), 900);
+}
+async function awLookup(q){
+  const seq = ++awSeq, a = S.addWord; if (!a || a.q !== q) return;
+  const draw = () => { const p = $("#aw-preview"); if (p) p.innerHTML = awPreviewHTML(); };
+  const key = q.trim().toLowerCase();
+  if (AW_CACHE.has(key)){ a.state = "ready"; a.items = AW_CACHE.get(key); draw(); return; }
+  a.state = "loading"; draw();
+  try {
+    const r = await aiJson("lookup", addWordPrompt(q.trim()), {cache:{gcTime:86400000}});
+    const items = ((r && r.items) || []).filter(x => x && x.en && x.zh).slice(0, 3).map(x => {
+      const o = {}; ["en","ipa","pos","zh","note_zh","example_en","example_zh"].forEach(k => { o[k] = String(x[k] || "").trim(); }); return o;
+    });
+    if (seq !== awSeq || S.addWord !== a) return;
+    if (!items.length) throw {code:"invalid_json"};
+    AW_CACHE.set(key, items); a.state = "ready"; a.items = items; a.pick = 0;
+  } catch (e) {
+    if (seq !== awSeq || S.addWord !== a) return;
+    a.state = "error"; a.err = aiErr(e);
+  }
+  draw();
+}
+document.addEventListener("input", e => { if (e.target && e.target.id === "aw-input") awSoon(e.target.value.trim()); });
+document.addEventListener("keydown", e => { if (e.target && e.target.id === "aw-input" && e.key === "Enter"){ e.preventDefault(); const q = e.target.value.trim(); clearTimeout(awTimer); if (q){ S.addWord = Object.assign(S.addWord || {}, {q}); awLookup(q); } e.target.blur(); } });
 function renderWords(){
   const f = S.wordFilter;
   const starred = Object.values(S.bank).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
@@ -359,6 +410,11 @@ function renderWords(){
     return html + "</section>";
   }
   if (f === "star"){
+    const fo = !!set().starFocus;
+    html += '<section class="card"><div class="row between" style="align-items:center;gap:12px"><div><b>以收藏單字為每日重點</b><div class="small muted">' +
+      (fo && starred.length < 3 ? "再收藏 " + (3 - starred.length) + " 個字就會開始" : "每天的文章改用收藏的字當主要單字，這週的單字當配角") + '</div></div>' +
+      '<button class="switch" role="switch" aria-checked="' + fo + '" data-act="star-focus" aria-label="以收藏單字為每日重點"><span></span></button></div></section>';
+    html += addWordHTML();
     html += '<section class="card">' + (starred.length ? "<div>" + starred.map(x => row(x, 'data-act="bank-word" data-id="' + esc(slug(x.en)) + '"')).join("") + "</div>" : '<p class="muted" style="margin:0">讀文章時點單字，再按星號，就會收進這裡。</p>') + "</section>";
     return html;
   }

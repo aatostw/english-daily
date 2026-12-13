@@ -71,6 +71,7 @@ async function generateArticle(n, d, k, pick, topic){
   const ctl = new AbortController();
   S.busy[key] = true; S.err[key] = "";
   const extra = pickSaved();
+  if (starFocusOn() && extra.length >= 3) extra.focus = true;
   openReader({week:n, day:d, k, genre, topic, state:"stream", raw:"", ctl, extra});
   render();
   let pending = false;
@@ -86,9 +87,9 @@ async function generateArticle(n, d, k, pick, topic){
     if (!p.body) throw {code:"invalid_json"};
     const plan = DAY_PLAN[d];
     /* 第一層：整理重複的標記；第二層：核對單字和句型有沒有用到（結果先存著，之後判斷要不要請 AI 修） */
-    const fx = fixMarkup(p.body), chk = checkArticle(fx.body, plan.words, plan.use.filter(u => u !== "R"));
+    const fx = fixMarkup(p.body), chk = checkArticle(fx.body, extra.focus ? extra.map((x, i) => 6 + i) : plan.words, plan.use.filter(u => u !== "R"));
     if (fx.fixes || chk.issues.length) console.info("[文章核對] 自動修正 " + fx.fixes + " 處；" + (chk.issues.join("、") || "沒有其他問題"));
-    const art = {kind:"art", week:n, day:d, k, genre, topic, title:p.title || "Today", title_zh:p.title_zh || "", body:fx.body, check:{fixes:fx.fixes, issues:chk.issues}, practice_zh:p.practice, practice_pattern:plan.focus, extraWords:extra, read:false, answer:"", feedback:null, createdAt:Date.now()};
+    const art = {kind:"art", week:n, day:d, k, genre, topic, title:p.title || "Today", title_zh:p.title_zh || "", body:fx.body, check:{fixes:fx.fixes, issues:chk.issues}, practice_zh:p.practice, practice_pattern:plan.focus, extraWords:extra.slice(), starFocus:!!extra.focus, read:false, answer:"", feedback:null, createdAt:Date.now()};
     S.arts[artId(art)] = art;
     S.busy[key] = false;
     Store.set(artId(art), art).catch(() => {});

@@ -181,27 +181,31 @@ async function endTalk(){
   } catch (e) { S.err.talk = aiErr(e); }
   S.busy.fb = false; render();
 }
-async function toggleStar(){
-  const o = S.sheet; if (!o) return;
-  const d = o.data, head = d.lemma || d.en || d.word, id = slug(head);
+/* 收藏／取消收藏（單字卡和［收藏］頁的新增都用這個）。取消收藏 = 學會了：搬到「已學會」 */
+function starWord(d, sentence){
+  const head = d.lemma || d.en || d.word, id = slug(head);
   if (S.bank[id]){
-    /* 取消收藏 = 學會了：搬到［收藏］頁的「已學會」 */
     const done = Object.assign({}, S.bank[id], {kind:"learned", learnedAt:Date.now()});
     delete S.bank[id]; S.learned[id] = done;
     Store.del("word-" + id).catch(() => {});
     Store.set("learned-" + id, done).catch(() => {});
     toast("已取消收藏，移到「已學會」");
-  } else {
-    const back = S.learned[id];
-    const entry = back
-      ? Object.assign({}, back, {kind:"word", addedAt:Date.now()})
-      : {kind:"word", en:head, ipa:d.ipa || "", pos:d.pos || "", zh:d.zh || "", note_zh:d.note_zh || d.in_context_zh || "", example_en:d.example_en || "", example_zh:d.example_zh || "", sentence:o.sentence || "", addedAt:Date.now()};
-    delete entry.learnedAt;
-    if (back){ delete S.learned[id]; Store.del("learned-" + id).catch(() => {}); }
-    S.bank[id] = entry;
-    Store.set("word-" + id, entry).catch(() => {});
-    toast(back ? "從「已學會」放回收藏" : "收進單字庫了");
+    return false;
   }
+  const back = S.learned[id];
+  const entry = back
+    ? Object.assign({}, back, {kind:"word", addedAt:Date.now()})
+    : {kind:"word", en:head, ipa:d.ipa || "", pos:d.pos || "", zh:d.zh || "", note_zh:d.note_zh || d.in_context_zh || "", example_en:d.example_en || "", example_zh:d.example_zh || "", sentence:sentence || "", addedAt:Date.now()};
+  delete entry.learnedAt;
+  if (back){ delete S.learned[id]; Store.del("learned-" + id).catch(() => {}); }
+  S.bank[id] = entry;
+  Store.set("word-" + id, entry).catch(() => {});
+  toast(back ? "從「已學會」放回收藏" : "收進單字庫了");
+  return true;
+}
+async function toggleStar(){
+  const o = S.sheet; if (!o) return;
+  starWord(o.data, o.sentence);
   drawSheet();
   refreshMarks();
   if (S.view === "words" && !S.reader) render();
