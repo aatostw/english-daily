@@ -49,7 +49,7 @@
 | `js/settings.js` | 設定各頁、登入畫面、帳號與帳號管理 |
 | `js/reader.js` | 閱讀頁、單字解釋、選取解釋、跟讀評分 |
 | `js/course.js` | 產生每週內容和每日文章（呼叫 AI） |
-| `js/news.js` | 每日新聞卡片與閱讀頁 |
+| `js/news.js` | 每日新聞卡片與閱讀頁；「再讀一則新聞」（`moreNews`，存成 `news-日期-編號`，`extra:true`） |
 | `js/rewards.js` | 學習紀錄、金幣、知識、學習歷程的資料（`logResult`、`logScore`） |
 | `js/progress.js` | 學習歷程（時間軸、趨勢、掌握度、預估）和月考 |
 | `js/actions.js` | `ACT`：所有 `data-act` 按鈕的動作，和事件監聽 |
@@ -80,7 +80,8 @@
 
 排程：每天 22:00 UTC（台灣 06:00）產生當天新聞。
 
-主要路徑：`/login` `/me` `/password` `/forgot` `/sync` `/news` `/ai/models/...` `/voice/...` `/admin/...`。
+主要路徑：`/login` `/me` `/password` `/forgot` `/sync` `/news` `/news/more` `/ai/models/...` `/voice/...` `/admin/...`。
+`/news/more`（再讀一則新聞）：當天多寫的新聞存在 `news_more` 表，大家共用；先給別人拿過、你還沒讀的，都讀過才新寫一則（挑新聞＋寫你的程度＝2 次 AI，算進 `AI_DAILY`），其他程度用到才補寫；全部人一天最多 12 則。
 
 `/voice/...` 轉接到電腦：`/ping` `/tts` `/asr`，和聽學的 `/listen/new`（POST 稿子）`/listen/status` `/listen/audio`（轉送 Range，可以拖進度條）`/listen/remove`。
 資料表會在第一次呼叫時自動建立。

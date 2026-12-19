@@ -94,10 +94,11 @@ const ACT = {
   "stop-gen": () => { if (S.reader && S.reader.ctl) S.reader.ctl.abort(); },
   "retry-gen": () => { const r = S.reader; closeReader(); generateArticle(r.week, r.day, r.k); },
   "open-news": el => openNews(el.dataset.id),
+  "news-more": () => moreNews(),
   "news-retry": () => { NEWS.status = "idle"; NEWS.tries = 0; loadNews(true); },
   "mark-read": () => { const a = S.reader && S.reader.art; if (!a) return;
     if (a.kind === "news"){
-      if (!a.read){ a.read = true; a.readAt = Date.now(); Store.set("news-" + a.date, a).catch(() => {}); logActivity("read"); earn(10, "讀完新聞《" + a.title + "》"); gainKnow(3, "讀完新聞"); checkStreakBonus(); }
+      if (!a.read){ a.read = true; a.readAt = Date.now(); Store.set(a.sid || "news-" + a.date, a).catch(() => {}); logActivity("read"); earn(10, "讀完新聞《" + a.title + "》"); gainKnow(3, "讀完新聞"); checkStreakBonus(); }
       closeReader(); return;
     } const pi = $("#pr-input"); if (pi && !a.feedback) a.answer = pi.value; const firstRead = !a.read; a.read = true; a.readAt = Date.now(); Store.set(artId(a), a).catch(() => {}); if (firstRead){
     logActivity("read");

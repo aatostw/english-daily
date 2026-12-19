@@ -2,8 +2,27 @@
    Daily news: one international tech story a day, the same for everyone,
    made once on the server at six levels. This phone keeps today's copy at its level.
    ========================================================= */
-const NEWS = {status:"idle", err:"", timer:0, tries:0};
-function newsToday(){ return Object.values(S.news || {}).filter(x => x && x.kind === "news").sort((a, b) => b.date < a.date ? -1 : 1)[0] || null; }
+const NEWS = {status:"idle", err:"", timer:0, tries:0, more:false, moreErr:""};
+function newsToday(){ return Object.values(S.news || {}).filter(x => x && x.kind === "news" && !x.extra).sort((a, b) => b.date < a.date ? -1 : 1)[0] || null; }
+/* 今天多拿的新聞（再讀一則） */
+function newsExtras(date){ return Object.values(S.news || {}).filter(x => x && x.kind === "news" && x.extra && x.date === date).sort((a, b) => (a.gotAt || 0) - (b.gotAt || 0)); }
+async function moreNews(){
+  if (!Cloud.on() || NEWS.more) return;
+  const date = todayTaipei(), main = newsToday();
+  const seen = newsExtras(date).map(x => x.source && x.source.link).concat(main && main.date === date && main.source ? [main.source.link] : []).filter(Boolean);
+  NEWS.more = true; NEWS.moreErr = ""; renderNewsCard();
+  try {
+    const r = await fetch(Cloud.url() + "/news/more", {method:"POST", headers:{Authorization:"Bearer " + Cloud.cfg.token, "Content-Type":"application/json"}, body:JSON.stringify({tier:tierIdx(), seen})});
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 404 && (!j.error || j.error === "沒有這個功能")) throw new Error("伺服器還沒更新，暫時不能多拿新聞");
+    if (!r.ok || !j.ok) throw new Error(j.error || "伺服器回應 " + r.status);
+    const n = j.news, sid = "news-" + n.date + "-" + n.id;
+    const item = Object.assign({kind:"news", extra:true, read:false, gotAt:Date.now(), sid}, n, S.news[sid] && S.news[sid].read ? {read:true, readAt:S.news[sid].readAt} : {});
+    S.news[sid] = item; Store.set(sid, item).catch(() => {});
+    NEWS.more = false; renderNewsCard();
+    openNews(sid);
+  } catch (e) { NEWS.more = false; NEWS.moreErr = e.message || "連不上伺服器"; renderNewsCard(); }
+}
 async function loadNews(force){
   if (!Cloud.on() || NEWS.status === "loading") return;
   const have = newsToday();
@@ -38,12 +57,17 @@ function newsCardHTML(){
       '<div class="news-title en">' + esc(n.title) + '</div><div class="news-zh">' + esc(n.title_zh || "") + "</div>" +
       (n.summary_zh ? '<p class="muted small" style="margin:0">' + esc(n.summary_zh) + "</p>" : "") +
       '<button class="btn' + (n.read ? " soft" : "") + ' block" data-act="open-news" data-id="news-' + esc(n.date) + '">' + (n.read ? "再讀一次" : "閱讀") + "</button>";
+    /* 再讀一則：今天多拿的新聞列在下面，可以再打開 */
+    const ex = newsExtras(todayTaipei());
+    if (ex.length) inner += '<div class="news-more-list">' + ex.map(x => '<button class="news-more-row" data-act="open-news" data-id="' + esc(x.sid) + '"><span class="t"><span class="en">' + esc(x.title) + '</span><span class="small muted">' + esc(x.title_zh || "") + "</span></span>" + (x.read ? '<span class="chip done">讀完了</span>' : '<span class="chip">' + esc(x.source && x.source.site || "") + "</span>") + "</button>").join("") + "</div>";
+    inner += '<button class="art-more" data-act="news-more"' + (NEWS.more ? " disabled" : "") + ">" + (NEWS.more ? '<span class="spinner"></span>正在找另一則新聞…（約半分鐘）' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>再讀一則新聞') + "</button>" +
+      (NEWS.moreErr ? '<div class="err">' + esc(NEWS.moreErr) + "</div>" : "");
   } else if (NEWS.status === "error"){
     inner = '<div class="err">' + esc(NEWS.err) + '</div><button class="btn soft block" data-act="news-retry">再試一次</button>';
   } else {
     inner = '<div class="writing"><span class="spinner"></span>' + (NEWS.status === "pending" ? "今天的新聞正在準備中，大約一分鐘…" : "正在拿今天的新聞…") + "</div>";
   }
-  return '<section class="card news-card" id="news-card"><div class="row between" style="align-items:center"><div class="label">國際科技</div><span class="small muted">每天一篇，大家讀同一則</span></div>' + inner + "</section>";
+  return '<section class="card news-card" id="news-card"><div class="row between" style="align-items:center"><div class="label">國際科技</div><span class="small muted">每天一則，想多讀可以再拿</span></div>' + inner + "</section>";
 }
 function openNews(id){
   const a = S.news[id]; if (!a) return;

@@ -24,7 +24,10 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS items_at ON items (user_id, at)`,
   `CREATE TABLE IF NOT EXISTS config (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS ai_usage (user_id INTEGER NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day))`,
-  `CREATE TABLE IF NOT EXISTS news (date TEXT PRIMARY KEY, status TEXT NOT NULL, json TEXT, err TEXT, created_at INTEGER NOT NULL)`
+  `CREATE TABLE IF NOT EXISTS news (date TEXT PRIMARY KEY, status TEXT NOT NULL, json TEXT, err TEXT, created_at INTEGER NOT NULL)`,
+  /* 「再讀一則新聞」：當天多寫的新聞，大家共用（各程度用到才寫） */
+  `CREATE TABLE IF NOT EXISTS news_more (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, link TEXT NOT NULL, json TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS news_more_date ON news_more (date)`
 ];
 const VOICE_URL = "https://voice.natursai.com";
 let ready = false;
@@ -285,6 +288,33 @@ function levelPrompt(story, L){
     'Reply with only JSON: {"title":"<English headline, at most 9 words>","title_zh":"<headline in Chinese>","summary_zh":"<one sentence in Chinese: what happened>","body":"<the article>","words":[{"en":"<word or phrase, dictionary form>","zh":"<short Chinese meaning>"}]}'
   ].join("\n");
 }
+/* 抓各家 RSS，去掉用過的；3 天內的優先 */
+async function newsCandidates(used){
+  const lists = await Promise.all(NEWS_FEEDS.map(readFeed));
+  const since = Date.now() - 3 * 86400000;
+  let items = lists.flat().filter(x => !used.has(x.link) && (!x.when || x.when > since));
+  if (!items.length) items = lists.flat().filter(x => !used.has(x.link));
+  return items.sort((a, b) => b.when - a.when).slice(0, 24);
+}
+async function pickStory(env, items){
+  const pick = await gemini(env, [
+    "Pick the ONE story that is best for adult English learners in Taiwan: international, important or interesting to ordinary people, understandable without expert knowledge, not a deal/discount, not a product review, not a rumor, not violent.",
+    "Reply with only JSON: {\"i\": <index>}",
+    "",
+    items.map((x, i) => i + ". [" + x.site + "] " + x.title + " — " + x.summary.slice(0, 200)).join("\n")
+  ].join("\n"), true);
+  return items[Math.max(0, Math.min(items.length - 1, Number(pick.i) || 0))];
+}
+async function newsLevel(env, story, L){
+  for (let tries = 0; tries < 2; tries++){
+    try {
+      const a = await gemini(env, levelPrompt(story, L), true);
+      if (a && a.title && a.body) return {title:String(a.title), title_zh:String(a.title_zh || ""), summary_zh:String(a.summary_zh || ""), body:String(a.body),
+        words:(Array.isArray(a.words) ? a.words : []).slice(0, 5).map(w => ({en:String(w.en || ""), zh:String(w.zh || "")}))};
+    } catch (e) { if (tries) throw e; }
+  }
+  throw new Error("文章格式不對");
+}
 async function makeNews(env, date){
   const lock = await env.DB.prepare("SELECT status, created_at FROM news WHERE date = ?").bind(date).first();
   if (lock && (lock.status === "ready" || (lock.status === "pending" && Date.now() - lock.created_at < 180000))) return;
@@ -292,36 +322,63 @@ async function makeNews(env, date){
   await env.DB.prepare("INSERT INTO news (date, status, created_at) VALUES (?, 'pending', ?) ON CONFLICT(date) DO UPDATE SET status = 'pending', err = NULL, created_at = excluded.created_at").bind(date, Date.now()).run();
   try {
     if (!(await geminiKey(env))) throw new Error("伺服器還沒設定 Gemini 金鑰");
-    const recent = await env.DB.prepare("SELECT json FROM news WHERE status = 'ready' ORDER BY date DESC LIMIT 14").all();
-    const used = new Set((recent.results || []).map(r => { try { return JSON.parse(r.json).source.link; } catch (e) { return ""; } }));
-    const lists = await Promise.all(NEWS_FEEDS.map(readFeed));
-    const since = Date.now() - 3 * 86400000;
-    let items = lists.flat().filter(x => !used.has(x.link) && (!x.when || x.when > since));
-    if (!items.length) items = lists.flat().filter(x => !used.has(x.link));
+    const used = await usedNewsLinks(env, date);
+    const items = await newsCandidates(used);
     if (!items.length) throw new Error("今天抓不到科技新聞");
-    items = items.sort((a, b) => b.when - a.when).slice(0, 24);
-    const pick = await gemini(env, [
-      "Pick the ONE story that is best for adult English learners in Taiwan: international, important or interesting to ordinary people, understandable without expert knowledge, not a deal/discount, not a product review, not a rumor, not violent.",
-      "Reply with only JSON: {\"i\": <index>}",
-      "",
-      items.map((x, i) => i + ". [" + x.site + "] " + x.title + " — " + x.summary.slice(0, 200)).join("\n")
-    ].join("\n"), true);
-    const story = items[Math.max(0, Math.min(items.length - 1, Number(pick.i) || 0))];
-    const tiers = await Promise.all(NEWS_LEVELS.map(async L => {
-      for (let tries = 0; tries < 2; tries++){
-        try {
-          const a = await gemini(env, levelPrompt(story, L), true);
-          if (a && a.title && a.body) return {title:String(a.title), title_zh:String(a.title_zh || ""), summary_zh:String(a.summary_zh || ""), body:String(a.body),
-            words:(Array.isArray(a.words) ? a.words : []).slice(0, 5).map(w => ({en:String(w.en || ""), zh:String(w.zh || "")}))};
-        } catch (e) { if (tries) throw e; }
-      }
-      throw new Error("文章格式不對");
-    }));
+    const story = await pickStory(env, items);
+    const tiers = await Promise.all(NEWS_LEVELS.map(L => newsLevel(env, story, L)));
     const data = {date, source:{site:story.site, title:story.title, link:story.link}, tiers};
     await env.DB.prepare("UPDATE news SET status = 'ready', json = ?, err = NULL WHERE date = ?").bind(JSON.stringify(data), date).run();
   } catch (e) {
     await env.DB.prepare("UPDATE news SET status = 'error', err = ? WHERE date = ?").bind(String(e && e.message || e).slice(0, 300), date).run();
   }
+}
+/* 最近 14 天的每日新聞＋今天多寫的，都算用過 */
+async function usedNewsLinks(env, date){
+  const recent = await env.DB.prepare("SELECT json FROM news WHERE status = 'ready' ORDER BY date DESC LIMIT 14").all();
+  const used = new Set((recent.results || []).map(r => { try { return JSON.parse(r.json).source.link; } catch (e) { return ""; } }));
+  const more = await env.DB.prepare("SELECT link FROM news_more WHERE date = ?").bind(date).all();
+  (more.results || []).forEach(r => used.add(r.link));
+  return used;
+}
+/* 再讀一則新聞：先給今天別人已經多拿過、你還沒讀過的；都讀過了才新寫一則（挑新聞 1 次＋寫你的程度 1 次）。
+   只寫你這個程度，別人要其他程度時再補寫。算進每人每天的 AI 次數；全部人一天最多多寫 NEWS_MORE_MAX 則。 */
+const NEWS_MORE_MAX = 12;
+async function moreNews(req, env, me){
+  const b = await req.json().catch(() => ({}));
+  const tier = Math.max(0, Math.min(5, Number(b.tier) || 0)), date = taipeiDate();
+  const seen = new Set((Array.isArray(b.seen) ? b.seen : []).slice(0, 60).map(String));
+  const limit = Number(env.AI_DAILY) || 300;
+  const used = await env.DB.prepare("SELECT n FROM ai_usage WHERE user_id = ? AND day = ?").bind(me.id, date).first();
+  if (used && used.n >= limit) return json(req, 429, {ok:false, error:"今天的 AI 次數用完了，明天再來"});
+  const main = await env.DB.prepare("SELECT json FROM news WHERE date = ? AND status = 'ready'").bind(date).first();
+  if (main) try { seen.add(JSON.parse(main.json).source.link); } catch (e) {}
+  const pool = (await env.DB.prepare("SELECT id, link, json FROM news_more WHERE date = ? ORDER BY id").bind(date).all()).results || [];
+  let row = pool.find(r => !seen.has(r.link)), data, calls = 0;
+  if (!(await geminiKey(env)) && !(row && JSON.parse(row.json).tiers[tier])) return json(req, 503, {ok:false, error:"伺服器還沒設定 Gemini 金鑰"});
+  try {
+    if (row) data = JSON.parse(row.json);
+    else {
+      if (pool.length >= NEWS_MORE_MAX) return json(req, 429, {ok:false, error:"今天能多讀的新聞都讀完了，明天再來"});
+      const usedLinks = await usedNewsLinks(env, date); seen.forEach(l => usedLinks.add(l));
+      const items = await newsCandidates(usedLinks);
+      if (!items.length) return json(req, 404, {ok:false, error:"現在找不到別的科技新聞，晚點再試"});
+      const story = await pickStory(env, items); calls++;
+      data = {date, story:{site:story.site, title:story.title, summary:story.summary, link:story.link}, tiers:{}};
+    }
+    if (!data.tiers[tier]){ data.tiers[tier] = await newsLevel(env, data.story, NEWS_LEVELS[tier]); calls++; }
+  } catch (e) {
+    return json(req, 502, {ok:false, error:"這次沒寫成功，再試一次（" + String(e && e.message || e).slice(0, 120) + "）"});
+  } finally {
+    if (calls) await env.DB.prepare("INSERT INTO ai_usage (user_id, day, n) VALUES (?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET n = n + excluded.n").bind(me.id, date, calls).run();
+  }
+  if (row) await env.DB.prepare("UPDATE news_more SET json = ? WHERE id = ?").bind(JSON.stringify(data), row.id).run();
+  else {
+    const r = await env.DB.prepare("INSERT INTO news_more (date, link, json, created_at) VALUES (?, ?, ?, ?)").bind(date, data.story.link, JSON.stringify(data), Date.now()).run();
+    row = {id:r.meta && r.meta.last_row_id};
+  }
+  const s = data.story;
+  return json(req, 200, {ok:true, news:Object.assign({id:row.id, date, tier, level:NEWS_LEVELS[tier].name, source:{site:s.site, title:s.title, link:s.link}}, data.tiers[tier])});
 }
 function newsFor(row, tier){
   const d = JSON.parse(row.json), t = Math.max(0, Math.min(5, Number(tier) || 0));
@@ -492,6 +549,7 @@ export default {
       if (path === "/logout" && req.method === "POST"){ await env.DB.prepare("DELETE FROM sessions WHERE token = ?").bind(me.token).run(); return json(req, 200, {ok:true}); }
       if (path === "/password" && req.method === "POST") return changePw(req, env, me);
       if (path === "/news" || path === "/news/list") return newsRoute(req, env, ctx, path);
+      if (path === "/news/more" && req.method === "POST") return moreNews(req, env, me);
       if (path === "/sync" && req.method === "GET") return pull(req, env, me);
       if (path === "/sync" && req.method === "POST") return push(req, env, me);
       return json(req, 404, {ok:false, error:"沒有這個功能"});

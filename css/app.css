@@ -949,3 +949,10 @@ mark.lp-w{background:color-mix(in srgb,var(--yellow) 45%,transparent);color:inhe
 .aw-star{color:var(--muted)}
 .aw-star.on{color:#E8A317}
 .aw-en .w-ipa{font-size:15px;font-weight:400;color:var(--muted)}
+
+/* 每日新聞：再讀一則 */
+.news-more-list{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.news-more-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:left;font:inherit;color:inherit;cursor:pointer}
+.news-more-row .t{display:flex;flex-direction:column;min-width:0}
+.news-more-row .en{font-family:var(--font-en,inherit);font-weight:700;overflow-wrap:anywhere}
+.news-more-row .chip{flex:none}
