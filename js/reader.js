@@ -478,7 +478,8 @@ function onWordTap(el){
   const pat = ptEl ? ctx.pats[ptEl.dataset.p] || null : null;
   document.querySelectorAll(".w.picked").forEach(x => x.classList.remove("picked"));
   if (wEl && !kwEl) wEl.classList.add("picked");
-  if (kwEl && kwEl.dataset.k !== "" && ctx.words[Number(kwEl.dataset.k)]){
+  /* 保險：畫線的字跟準備好的解釋對不上（不是同一個字），就不用那份解釋，改成即時查點到的字 */
+  if (kwEl && kwEl.dataset.k !== "" && ctx.words[Number(kwEl.dataset.k)] && kwFits(kwEl.textContent, ctx.words[Number(kwEl.dataset.k)].en)){
     const info = ctx.words[Number(kwEl.dataset.k)];
     openSheet({state:"ready", sentence, pat, data:Object.assign({word:info.en, lemma:info.en}, info)});
   } else {

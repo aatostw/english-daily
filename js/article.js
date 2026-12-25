@@ -118,12 +118,18 @@ function checkArticle(body, wordIdx, pats){
   return {kw, pt, issues};
 }
 function stripMarkup(p){ return parseSegs(p).map(s => s.text).join(""); }
+/* AI 標的字對回單字表。AI 常把編號寫錯（例如 {{harbor|3}}，3 其實是 lantern），點下去就會跳出別的字的解釋，
+   所以編號指的字要真的是標起來的這幾個字（含變化形）才用；不是就照字本身找；都找不到回傳 -1（點了改成即時查這個字） */
+function kwFits(text, en){
+  const key = wkey(en).split(" ").filter(Boolean); if (!key.length) return false;
+  const toks = String(text).toLowerCase().replace(/’/g, "'").match(/[a-z][a-z'-]*/g) || [];
+  const near = (t, b) => wordForm(t, b) || (b.length >= 5 && t.length >= 4 && t.slice(0, b.length - 2) === b.slice(0, b.length - 2));
+  return key.every(b => toks.some(t => near(t, b)));
+}
 function resolveKw(text, ref, words){
   const n = parseInt(ref, 10);
-  if (!isNaN(n) && words[n]) return n;
-  const low = text.toLowerCase();
-  const i = words.findIndex(w => low.includes(w.en.toLowerCase().slice(0, Math.max(3, w.en.length - 2))));
-  return i;
+  if (!isNaN(n) && words[n] && kwFits(text, words[n].en)) return n;
+  return words.findIndex(w => w && w.en && kwFits(text, w.en));
 }
 /* 單字的變化形：settle → settles / settled / settling；happy → happier；stop → stopped（不規則變化不算） */
 function wordForm(t, b){
